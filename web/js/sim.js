@@ -1,0 +1,404 @@
+/* The rules of Harrowfen. Runs headless: inside the page when playing alone, inside Node on a dedicated server.
+   Clients only send wishes (cmd) and draw what snap() returns. */
+import * as D from './data.js';
+import { buildZone } from './world.js';
+const H = Math.hypot, R = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + R() * (b - a), pick = a => a[R() * a.length | 0], r2 = v => Math.round(v * 100) / 100;
+const { CLASS, ABIL, FOE, PET, KEYS } = D;
+
+/* ---------- items ---------- */
+export const lookOf = il => il >= 6 ? 2 : il >= 3 ? 1 : 0;
+export const needLv = it => Math.max(1, it.il - 1);
+export function power(it) { const t = lookOf(it.il), g = (.88 + Math.min(it.q, 4) * .07) * (1 + .07 * (it.up || 0)); return it.slot === 'weapon' ? { dmg: Math.round(D.WEAPON[it.cls][t][1] * (1 + .17 * (it.il - 1)) * g * 10) / 10 } : it.slot === 'armour' ? { arm: Math.round(D.ARMOUR[it.cls][t][1] * (1 + .16 * (it.il - 1)) * g) } : { arm: Math.round(D.MISC[it.slot][t][1] * (1 + .16 * (it.il - 1)) * g) }; }
+export function make(slot, cls, il, q) {
+  il = Math.max(1, Math.round(il)); const t = lookOf(il), own = slot === 'weapon' || slot === 'armour', it = { k: 'gear', slot, cls: own ? cls : '', il, q, n: (slot === 'weapon' ? D.WEAPON[cls] : slot === 'armour' ? D.ARMOUR[cls] : D.MISC[slot])[t][0], st: {}, fx: {}, up: 0 };
+  let pts = Math.round((1 + il * .5) * [0, .5, 1, 1.5, 2, 2.2][q] + (slot === 'neck' || slot === 'ring' ? 1 + il * .3 : 0)); const main = own ? CLASS[cls].main : 0;
+  while (pts-- > 0) { const a = main && R() < .5 ? main : pick(['mi', 'wi', 'vi', 'lu']); it.st[a] = (it.st[a] || 0) + 1; }
+  for (let n = q === 3 ? 1 : q === 4 ? 2 : 0; n-- > 0;) { const a = pick(D.AFFIX); it.fx[a[0]] = Math.max(it.fx[a[0]] || 0, Math.round(rnd(a[2], a[3]))); }
+  it.v = Math.round((3 + il * 3) * (.4 + q * .55)); return it;
+}
+export function makeUnique(u, il) { const cls = u.cls || KEYS[0], it = make(u.slot, cls, Math.max(il, 5), 4); it.q = 5; it.n = u.n; it.u = u.id; it.fx = { ...u.fx }; it.cls = u.cls; it.v *= 3; return it; }
+const junk = k => ({ k: 'junk', i: k, n: D.JUNK[k][0], v: D.JUNK[k][1], q: 0 });
+export const itemName = it => it.k === 'junk' || it.q === 1 || it.q === 5 ? it.n + (it.up ? ' +' + it.up : '') : D.GRADE[it.q][0] + ' ' + it.n + (it.up ? ' +' + it.up : '');
+
+/* ---------- heroes on paper ---------- */
+export const xpNeed = lv => 60 + lv * 50 + lv * lv * 18;
+export function newChar(cls, lv = 1) { const c = { cls, name: CLASS[cls].name, lv, xp: 0, at: { mi: 0, wi: 0, vi: 0, lu: 0 }, pts: 3 * (lv - 1), tp: lv - 1, tal: {}, eq: {} }; for (const s of ['weapon', 'armour']) { const it = make(s, cls, Math.max(1, lv - 1), 1); if (lv === 1) it.st = {}; c.eq[s] = it; } return c; }
+export function mods(c, eq = c.eq) {
+  const m = {}, add = (o, k = 1) => { for (const a in o) if (a !== 'sig') m[a] = (m[a] || 0) + o[a] * k; else (m.sig = m.sig || []).push(o.sig); };
+  for (const b of CLASS[c.cls].tree) for (const t of b.t) if (c.tal[t[0]]) add(t[5], c.tal[t[0]]); for (const s in eq) if (eq[s]) add(eq[s].fx || {}); return m;
+}
+export function sheet(c, eq = c.eq) {
+  const K = CLASS[c.cls], m = mods(c, eq), r = { m }, g = c.lv - 1;
+  for (const a in D.ATTR) { r[a] = K.base[a] + c.at[a] + (a === K.main || a === 'vi' ? g : 0); for (const s in eq) if (eq[s]) r[a] += eq[s].st[a] || 0; }
+  r.wd = eq.weapon ? power(eq.weapon).dmg : 2; r.arm = 0; for (const s in eq) if (eq[s] && s !== 'weapon') r.arm += power(eq[s]).arm || 0; r.arm = Math.round(r.arm * (1 + (m.arm || 0) / 100));
+  r.hp = Math.round((46 + c.lv * 9 + r.vi * 7) * (1 + (m.hp || 0) / 100)); r.dmg = r.wd * (1 + r[K.main] * .045) * (1 + (m.dmg || 0) / 100); r.crit = Math.min(60, 3 + r.lu * .8 + (m.crit || 0)); r.critd = 1.8 + (m.critd || 0) / 100;
+  r.red = Math.min(75, 100 - (100 - r.arm * 2 / (r.arm * 2 + 34 + c.lv * 11) * 100) * (1 - (m.red || 0) / 100)); r.rate = K.rate / (1 + (m.haste || 0) / 100); r.dps = r.dmg / r.rate * (1 + r.crit / 100 * (r.critd - 1)); r.cdr = m.cdr || 0; r.heal = 1 + (m.heal || 0) / 100; return r;
+}
+export const abilitiesOf = c => { const l = CLASS[c.cls].ab.map((id, i) => ({ id, need: D.UNLOCK[i] })); const s = (mods(c).sig || [])[0]; return l.concat({ id: s || null, need: 0 }); };
+const pathIn = (c, b) => CLASS[c.cls].tree[b].t.reduce((a, t) => a + (c.tal[t[0]] || 0), 0);
+export const talentState = (c, b, t) => { const has = c.tal[t[0]] || 0, sig = t[5].sig && (mods(c).sig || []).length && !has; return { has, open: pathIn(c, b) >= t[4] && has < t[3] && c.tp > 0 && !sig, spent: pathIn(c, b), sig }; };
+const foeHp = L => 32 * (1 + .42 * (L - 1) + .035 * (L - 1) ** 2), foeDmg = L => 7.4 * (1 + .3 * (L - 1));
+const HPN = [.38, .38, .68, .92, 1.25], DMN = [.55, .55, .76, .92, 1.08];
+export const bagCap = p => 12 + 8 * (p.bags - 1);
+export const newPlayer = (name, classes) => ({ name, classes, chars: Object.fromEntries(classes.map(c => [c, newChar(c)])), bag: [], bags: 1, stash: [], silver: 0, mats: { iron: 0, cloth: 0, bone: 0, ash: 0, resin: 0 }, pot: { tonic: 2, might: 0, stone: 0 } });
+
+export class Sim {
+  constructor(maps, { save, diff = 'normal', multi = false, companions = false } = {}) {
+    this.maps = maps; this.multi = multi; this.companions = companions; this.nid = 1; this.t = 0; this.players = new Map(); this.zones = new Map();
+    this.w = Object.assign({ v: 5, diff, q: 0, kills: 0, lit: [0, 0, 0], slain: {}, seed: R() * 1e9 | 0, pages: 0, opened: {}, deepest: 0 }, save || {}); this.stocks = {};
+  }
+  /* ---------- players ---------- */
+  join(pid, data) {
+    const p = Object.assign({ ev: [], dirty: true, buff: {}, sock: true }, data, { id: pid }); this.players.set(pid, p); const z = this.zone('parish'); p.classes.forEach((c, i) => this.spawnHero(p, c, z, i)); p.active = p.heroes[0].id;
+    if (this.multi) this.say(null, `${p.name} joins as the ${CLASS[p.classes[0]].role}`); if (this.companions) this.fill(); this.banner(z, z.geo.name, p); p.zoneSeen = 0; return p;
+  }
+  spawnHero(p, cls, z, i) {
+    const c = p.chars[cls], [x, y] = z.geo.start, e = this.ent(z, cls, x + (i % 2) * .8, y + (i >> 1) * .7, { team: 1, hero: true, c, cls, p, cds: {}, shield: 0, hot: 0, down: 0, sp: 3.1, i, wind: 0, name: this.multi && p.sock ? p.name : c.name, ward: 0 });
+    (p.heroes = p.heroes || []).push(e); this.refit(e); e.hp = e.mhp; return e;
+  }
+  leave(pid) { const p = this.players.get(pid); if (!p) return null; for (const h of p.heroes) { this.unsummon(h); this.drop1(h); } this.players.delete(pid); if (this.multi) this.say(null, `${p.name} has left`); if (this.companions) this.fill(); return this.keep(p); }
+  drop1(e) { const a = e.z.ents, i = a.indexOf(e); if (i >= 0) a.splice(i, 1); for (const o of a) if (o.tgt === e) o.tgt = null; }
+  unsummon(h) { for (const z of this.zones.values()) for (const e of [...z.ents]) if (e.own === h) this.drop1(e); }
+  /* servers may fill empty places with companions played by the rules */
+  fill() {
+    const real = [...this.players.values()].filter(p => p.sock), used = new Set(real.flatMap(p => p.classes)); for (const p of [...this.players.values()]) if (!p.sock && (used.has(p.classes[0]) || !real.length)) { const k = p; this.players.delete(p.id); k.heroes.forEach(h => { this.unsummon(h); this.drop1(h); }); } if (!real.length) return;
+    const lv = Math.round(real.reduce((a, p) => a + p.chars[p.classes[0]].lv, 0) / real.length); for (const c of KEYS) if (!used.has(c) && ![...this.players.values()].some(p => p.classes[0] === c)) { const p = Object.assign({ ev: [], buff: {}, sock: false, id: 'ai-' + c }, newPlayer(CLASS[c].name, [c])); p.chars[c] = newChar(c, lv); this.autoSpend(p.chars[c]); this.players.set(p.id, p); const lead = real[0].heroes[0], h = this.spawnHero(p, c, lead.z, 0); h.x = lead.x; h.y = lead.y; }
+  }
+  autoSpend(c) { const K = CLASS[c.cls]; while (c.pts > 0) { c.pts--; c.at[c.pts % 2 ? 'vi' : K.main]++; } for (let g = 0; c.tp > 0 && g < 60; g++) for (let b = 0; b < 3; b++) { const t = K.tree[b].t.find(t => talentState(c, b, t).open); if (t) { c.tal[t[0]] = (c.tal[t[0]] || 0) + 1; c.tp--; break; } } }
+  keep(p) { const { name, classes, chars, bag, bags, stash, silver, mats, pot } = p; return { name, classes, chars, bag, bags, stash, silver, mats, pot }; }
+  save() { return { ...this.w }; }
+  /* ---------- zones ---------- */
+  zone(id) {
+    let z = this.zones.get(id); if (z) return z;
+    z = { id, geo: buildZone(id, this.maps, this.w.seed), ents: [], shots: [], marks: [], loots: [], pend: [], ver: ++this.nid, boss: null }; this.zones.set(id, z);
+    if (id === 'parish') this.gate(z); if (id.startsWith('crypt')) this.fillCrypt(z); else if (id === 'fen') this.fillFen(z); else this.fillParish(z); return z;
+  }
+  gate(z) { const open = this.w.lit.every(Boolean); for (const y of [18, 19]) z.geo.block[y * z.geo.W + 42] = open ? 0 : 1; for (const p of z.geo.props) if (p[0].startsWith('gate')) p[0] = open ? 'gateO' : 'gate'; z.geo.index(); }
+  ent(z, k, x, y, o) { const e = { id: ++this.nid, k, x, y, z, dir: 1, an: 0, at: R() * 9, hp: 1, mhp: 1, cd: 0, path: [], stun: 0, burn: 0, slow: 0, think: R(), ...o }; z.ents.push(e); return e; }
+  foe(z, k, x, y, lv, o = {}) {
+    const f = FOE[k], om = z.omens || [], D_ = D.DIFF[this.w.diff], ch = o.champ, hp = foeHp(lv) * f.hp * D_.hp * (om.includes('thick') ? 1.35 : 1) * (ch ? 3 : 1), q = om.includes('swift') ? 1.25 : 1;
+    return this.ent(z, k, x, y, { team: 2, f, lv, hx: x, hy: y, hp, mhp: hp, dmg: foeDmg(lv) * f.dmg * D_.dmg * (ch ? 1.35 : 1), rng: f.rng, rate: f.rate / q, sp: f.sp * q, big: f.big, name: ch ? ch : f.n, ...o });
+  }
+  scatter(z, k, n, x, y, r, lv, o = {}) { for (let i = 0, t = 0; i < n && t < 300; t++) { const a = x + rnd(-r, r), b = y + rnd(-r, r); if (z.geo.solid(a, b, .35)) continue; const champ = !o.tag && R() < (this.w.diff === 'grim' || (z.omens || []).includes('grim') ? .1 : .035) && lv > 2 ? pick(['Old Hob', 'The Beadle', 'Mother Tallow', 'Gristle', 'The Unpaid', 'Long Wat', 'Sallow Ann', 'The Ninth']) : 0; this.foe(z, k, a, b, lv, champ ? { ...o, champ } : o); i++; } }
+  fillParish(z) {
+    const npc = (k, x, y, name, act, dir = 1) => { for (let i = 0; i < 40 && z.geo.solid(x, y, .3); i++) { x += rnd(-.4, .4); y += rnd(-.4, .4); } this.ent(z, k, x, y, { team: 0, name, act, npc: 1, dir }); };
+    npc('folk1', 13.4, 21.4, 'Reeve Halden', 'halden'); npc('folk2', 15.2, 20.9, 'Marta the Pedlar', 'marta', 2); npc('folk3', 14.2, 25.6, 'Gorm the Smith', 'gorm'); npc('folk2', 9.2, 21.9, 'Widow Aske', 'aske'); npc('folk4', 7.6, 24.8, 'Hesper the Ragpicker', 'hesper'); npc('folk1', 10, 20.2, 'Aldous the Apothecary', 'aldous');
+    for (const n of D.TOWNSFOLK) { let x, y, t = 0; do { x = rnd(7, 17); y = rnd(16, 28); } while (z.geo.solid(x, y, .3) && ++t < 99); this.ent(z, pick(['folk1', 'folk2', 'folk3']), x, y, { team: 0, name: n, sim: 1, sp: rnd(1.2, 2.2), think: rnd(0, 8) }); }
+    this.scatter(z, 'rat', 5, 21.5, 21.5, 2, 1); this.scatter(z, 'rat', 5, 20.5, 25.5, 2.4, 1); this.scatter(z, 'rat', 4, 10, 32.4, 2, 1); this.scatter(z, 'ghoul', 4, 28, 25, 2.4, 2); this.scatter(z, 'ghoul', 5, 31, 26, 4, 2); this.scatter(z, 'ghoul', 4, 32, 18, 3, 3);
+    z.geo.uses.filter(u => u.t === 'fire').forEach(({ x, y, i }) => { if (this.w.lit[i]) return; const s = i === 1 ? -2 : 2; this.scatter(z, 'bones', 2 + (i > 0), x, y + s, 2.2, 3 + (i > 0), { tag: 'fire' + i }); if (i) this.scatter(z, 'cult', i, x - 1, y + s, 2.4, 4, { tag: 'fire' + i }); });
+    if (!this.w.slain.boss) z.boss = this.foe(z, 'boss', 52, 17, 5);
+  }
+  fillFen(z) {
+    const n = this.ent(z, 'folk4', 8.6, 21, { team: 0, name: 'Lorn the Ferryman', act: 'lorn', npc: 1, dir: 1 }); n.dir = 1;
+    this.scatter(z, 'drowned', 5, 19, 13, 3.4, 9); this.scatter(z, 'hound', 6, 20, 31, 3.6, 9); this.scatter(z, 'drowned', 4, 31, 22, 4, 10); this.scatter(z, 'wraith', 4, 33, 22, 4, 10); this.scatter(z, 'cult', 4, 34, 9, 2.8, 10); this.scatter(z, 'wraith', 3, 35, 35, 3, 10); this.scatter(z, 'hound', 4, 36, 35, 3, 10); this.scatter(z, 'drowned', 4, 44.5, 21, 2, 11);
+    if (!this.w.slain.mire) z.boss = this.foe(z, 'mire', 51, 21, 12);
+  }
+  fillCrypt(z) {
+    const g = z.geo, d = g.depth, lv = d <= 3 ? 4 + d : 9 + d, ks = d === 1 ? ['bones', 'hound', 'bones'] : d === 2 ? ['bones', 'wraith', 'cult', 'hound'] : d === 3 ? ['wraith', 'cult', 'bones'] : ['bones', 'wraith', 'cult', 'hound', 'drowned', 'ghoul'];
+    z.omens = d > 3 || this.w.diff === 'grim' ? Object.keys(D.OMEN).sort(() => R() - .5).slice(0, d > 8 ? 2 : 1) : [];
+    for (const r of g.rooms) { if (r === g.room0) continue; if (g.boss && r === g.goal) { const k = d === 3 ? 'prior' : ['boss', 'mire', 'prior'][(d / 5 | 0) % 3]; if (d > 3 || !this.w.slain.prior || this.w.q >= 12) z.boss = this.foe(z, k, r.cx + .5, r.cy + .5, lv + 1); continue; } const n = clamp(Math.round(r.w * r.h / 15), 2, 5); for (let i = 0; i < n; i++) this.scatter(z, pick(ks), 1, r.cx, r.cy, Math.min(r.w, r.h) / 2 - .8, lv); }
+  }
+  /* ---------- messages ---------- */
+  inZone(z) { return [...this.players.values()].filter(p => p.sock && p.heroes && this.act(p)?.z === z); }
+  act(p) { return p.heroes.find(h => h.id === p.active) || p.heroes[0]; }
+  ev(z, ...e) { for (const p of this.inZone(z)) if (p.ev.length < 400) p.ev.push(e); }
+  say(p, s, c = 'sys', who) { for (const q of p ? [p] : this.players.values()) if (q.sock) q.ev.push(['log', s, c, who || '']); }
+  banner(z, s, p) { if (p) p.ev.push(['banner', s]); else this.ev(z, 'banner', s); }
+  num(e, s, c) { this.ev(e.z, 'num', r2(e.x), r2(e.y), e.big ? 130 : 66, String(s), c); }
+  ring(z, x, y, r, c, d = .5) { this.ev(z, 'ring', r2(x), r2(y), r, c, d); }
+  snd(z, n, x, y) { this.ev(z, 'snd', n, r2(x), r2(y)); }
+  talk(z, key) { for (const [cls, s] of D.BANTER[key] || []) { const h = z.ents.find(e => e.hero && e.cls === cls && !e.down); if (h) this.ev(z, 'say', h.id, s, h.name, 'party'); } }
+  /* ---------- fighting ---------- */
+  refit(h) { const f = h.mhp > 1 ? h.hp / h.mhp : 1, s = sheet(h.c); h.s = s; h.m = s.m; h.mhp = s.hp; h.hp = h.down ? 0 : clamp(s.hp * f, 1, s.hp); const e = h.c.eq; h.look = h.cls + (e.armour ? lookOf(e.armour.il) : 0) + (e.weapon ? lookOf(e.weapon.il) : 0); h.p.dirty = true; }
+  live(z, t) { return z.ents.filter(e => e.team === t && e.hp > 0 && !e.down); }
+  foes(z, x, y, r) { return z.ents.filter(e => e.team === 2 && e.hp > 0 && H(e.x - x, e.y - y) < r + (e.big ? .9 : 0)); }
+  heads(z) { let n = 0; for (const e of z.ents) if (e.hero) n++; return clamp(n, 1, 4); }
+  hurt(e, v, src, o = {}) {
+    if (e.hp <= 0 || e.down) return 0; const z = e.z; let cr = false;
+    if (src && src.team === 1 && src.s && !o.flat) { cr = R() * 100 < src.s.crit; if (cr) v *= src.s.critd; }
+    if (e.team === 2) { v /= HPN[this.heads(z)]; if (e.curse > 0) v *= 1.25; if (e.guard) v *= .5; }
+    else { v *= DMN[this.heads(z)]; if (src && src.curse > 0) v *= .75; if (e.s) v *= 1 - e.s.red / 100; if (e.shield > 0) v *= .4; if (e.rampart > 0) v *= .5; if (e.p?.buff.stone > this.t && e.hero) v *= .8; if (e.pet) v *= .8; if (e.ward > 0) { const a = Math.min(e.ward, v); e.ward -= a; v -= a; if (v < 1) { this.num(e, 'warded', '#d8b060'); return 0; } } }
+    v *= rnd(.9, 1.1); const real = Math.max(1, v); e.hp -= real; const shown = Math.max(1, Math.round(real * (e.team === 2 ? HPN[this.heads(z)] : 1)));
+    if (!o.quiet || cr) this.num(e, cr ? shown + '!' : shown, e.team === 1 ? '#e05a40' : cr ? '#f0b040' : '#e8dcc0'); if (!o.quiet) this.snd(z, e.team === 1 ? 'ouch' : 'hit', e.x, e.y);
+    if (e.sleep) { e.sleep = 0; e.stun = 0; }
+    if (e.team === 2) {
+      const who = src && (src.pet || src.hero) ? src : null; if (!e.tgt && who) { e.tgt = who; for (const a of this.foes(z, e.x, e.y, 3.2)) if (!a.tgt && !a.big && !a.f.still) a.tgt = who; } if (who && !e.f.still && (who.cls === 'knight' || who.k === 'golem' || R() < .08)) e.tgt = who;
+      const h = src && (src.hero ? src : src.own); if (h && !h.down) { const l = (src.hero ? h.m.leech : h.m.petleech) || 0; if (l) h.hp = Math.min(h.mhp, h.hp + shown * l / 100); if (src.hero && h.m.ignite && R() * 100 < h.m.ignite && !o.flat) this.ignite(e, h, 4); }
+    } else if (src && src.team === 2) { if ((z.omens || []).includes('leech')) src.hp = Math.min(src.mhp, src.hp + real * .5); if (src.f?.drain) src.hp = Math.min(src.mhp, src.hp + real * src.f.drain); if (src.f?.slow) e.slow = Math.max(e.slow, 1); if (e.m?.thorns && !o.flat) this.hurt(src, real * e.m.thorns / 100 * 3, e, { flat: 1, quiet: 1 }); }
+    if (e.hp <= 0) { if (e.hero && e.m.wind && e.wind <= this.t) { e.wind = this.t + e.m.wind; e.hp = e.mhp / 3; this.ring(z, e.x, e.y, 1.4, '#e8dcc0', .8); this.num(e, 'Not yet', '#e8dcc0'); } else this.die(e, src); } return shown;
+  }
+  ignite(e, src, d) { e.burn = Math.max(e.burn, d * (1 + (src.m?.burn || 0) / 100)); e.burnV = src.s.dmg * .35; e.burnBy = src; }
+  heal(e, v, by) { if (e.down || e.hp <= 0) return; v = Math.min(v * (by?.s?.heal || 1), e.mhp - e.hp); if (v >= 1) { e.hp += v; this.num(e, '+' + Math.round(v), '#8cc070'); } }
+  die(e, src) {
+    const z = e.z; e.hp = 0; e.an = 3; e.at = 0; e.path = []; e.dead = 0; e.tgt = null;
+    if (e.hero) { e.down = 1; e.dt = 0; this.say(null, e.name + ' has fallen', 'bad'); this.snd(z, 'fall', e.x, e.y); if (!z.ents.some(h => h.hero && !h.down)) z.wipe = 2.4; else for (const p of this.players.values()) if (!this.multi && p.active === e.id) { const o = p.heroes.find(h => !h.down); if (o) p.active = o.id; } return; }
+    if (e.pet) { this.ring(z, e.x, e.y, .7, '#58c890'); return; } if (e.f.still) return;
+    const h = src && (src.hero ? src : src.own); if (h?.m?.raise && R() * 100 < h.m.raise && !e.big) this.summon(h, 'thrall', e.x, e.y, 14, true);
+    if ((z.omens || []).includes('spite')) z.marks.push({ x: e.x, y: e.y, r: 1.5, t: 0, d: 1.1, v: e.dmg * 1.6, kind: 'avoid' });
+    const L = e.lv, W = this.w, n = Math.max(1, this.heads(z));
+    for (const p of this.players.values()) { if (!p.sock) { for (const o of p.heroes) if (o.z === z) this.gainXp(o, (9 + 4 * L) * e.f.xp * (e.champ ? 3 : 1)); continue; } if (!p.heroes.some(o => o.z === z)) continue; const s = Math.round((1 + L * .6) * (e.big ? 14 : e.champ ? 4 : 1) * rnd(.7, 1.3)); p.silver += s; p.dirty = true; if (this.act(p).z === z) p.ev.push(['num', r2(e.x), r2(e.y), 60, '+' + s + ' silver', '#d0d0c8']); for (const o of p.heroes) if (o.z === z) this.gainXp(o, (9 + 4 * L) * e.f.xp * (e.champ ? 3 : 1)); this.spoils(p, e, z); } void n;
+    const Q = D.QUEST[W.q]; if (Q[3] === e.k) { W.kills++; if (W.kills >= Q[2]) { W.kills = 0; W.q++; this.say(null, D.QUEST[W.q][1]); this.ev(z, 'snd', 'quest'); } }
+    if (e.big) this.bossDown(z, e);
+  }
+  bossDown(z, e) {
+    z.boss = null; z.marks = []; for (const o of this.live(z, 2)) if (o.tag === 'add' || o.f.still) this.die(o); this.banner(z, e.f.n + ' is buried'); this.snd(z, 'win'); const W = this.w; if (z.geo.depth > 3) { this.page(z); return; }
+    const first = !W.slain[e.k]; W.slain[e.k] = 1; if (first) this.page(z); this.talk(z, { boss: 'sexton_end', prior: 'prior_end', mire: 'mire_end' }[e.k]); if (e.k === 'boss' && W.q <= 6) W.q = 7; if (e.k === 'prior' && W.q === 8) W.q = 9; if (e.k === 'mire' && W.q === 10) W.q = 11; this.dirtyAll();
+  }
+  dirtyAll() { for (const p of this.players.values()) p.dirty = true; }
+  page(z) { if (this.w.pages < D.PAGES.length) { this.w.pages++; this.say(null, `A page of the ledger: ${D.PAGES[this.w.pages - 1][0]} (J)`); this.snd(z, 'page'); this.dirtyAll(); } }
+  gainXp(h, x) { const c = h.c; if (c.lv >= D.MAX_LEVEL) return; c.xp += Math.round(x * (c.lv > 1 && h.z.ents.length && x < (9 + 4 * (c.lv - 4)) ? .4 : 1)); let up = false; while (c.lv < D.MAX_LEVEL && c.xp >= xpNeed(c.lv)) { c.xp -= xpNeed(c.lv); c.lv++; c.pts += 3; c.tp++; up = true; const u = D.UNLOCK.indexOf(c.lv); if (u >= 0) this.say(h.p, `${h.name} learns ${ABIL[CLASS[c.cls].ab[u]].n}`); } if (up) { if (!h.p.sock) this.autoSpend(c); this.refit(h); if (!h.down) h.hp = h.mhp; this.ring(h.z, h.x, h.y, 1.4, '#d8b45a', .9); this.snd(h.z, 'level', h.x, h.y); this.say(this.multi ? null : h.p, `${h.name} reaches level ${c.lv}`); } h.p.dirty = true; }
+  spoils(p, e, z) {
+    const W = this.w, bonus = D.DIFF[W.diff].loot + ((z.omens || []).includes('grim') ? .1 : 0) + (e.champ ? .3 : 0) + (z.geo.depth > 3 ? .06 : 0), rq = b => { const r = R() + b; return r > 1.12 ? 4 : r > .95 ? 3 : r > .72 ? 2 : r > .3 ? 1 : 0; }, out = [], any = (b = 0, min = 0) => out.push(make(pick(['weapon', 'armour', 'hands', 'feet', 'neck', 'ring', 'armour', 'weapon']), pick(R() < .75 ? p.classes : KEYS), e.lv + pick([-1, 0, 0, 1]), Math.max(min, rq(b))));
+    const uni = from => { const l = D.UNIQUE.filter(u => (u.from === from || u.from === 'any') && (!u.cls || p.classes.includes(u.cls))); if (l.length) out.push(makeUnique(pick(l), e.lv)); };
+    if (e.big) { any(.2, 3); any(.15, 2); any(.1, 2); if (R() < (W.diff === 'grim' ? .6 : .38)) uni(e.f.from); this.mat(p, 'ash', 2); this.mat(p, 'resin', 1 + (R() * 2 | 0)); }
+    else { const k = e.k; if (R() < .22 + (e.champ ? .7 : 0)) any(bonus); if (e.champ && R() < .5) any(bonus); if (R() < (e.champ ? .07 : .004)) uni(z.id === 'fen' ? 'mire' : 'crypt'); if (R() < .25) { if (k === 'rat') out.push(junk('tail')); else if (k === 'ghoul' || k === 'hound') out.push(junk('teeth')); else if (k === 'bones') out.push(junk('bonepile')); }
+      if (R() < .3) this.mat(p, { rat: 'cloth', ghoul: 'cloth', bones: pick(['bone', 'iron']), cult: pick(['cloth', 'ash']), wraith: 'cloth', hound: 'bone', drowned: pick(['resin', 'iron']) }[k] || 'iron', 1 + (e.champ ? 3 : 0)); if (R() < .07) { p.pot.tonic++; this.say(p, 'Found a tonic'); } }
+    if (out.length) this.dropLoot(z, e.x, e.y, out, p);
+  }
+  mat(p, k, n) { p.mats[k] += n; p.dirty = true; this.say(p, `${n} ${D.MATS[k][0]}`, 'dim'); }
+  dropLoot(z, x, y, items, p) { let a = x + rnd(-.3, .3), b = y + rnd(-.3, .3); if (z.geo.solid(a, b, .1)) { a = x; b = y; } z.loots.push({ id: ++this.nid, x: a, y: b, items, p: p.id, t: this.t }); if (items.some(i => i.q === 5)) this.ev(z, 'snd', 'unique'); }
+  stow(p, it) { if (p.bag.length >= bagCap(p)) return false; p.bag.push(it); p.dirty = true; return true; }
+  give(p, it) { if (this.stow(p, it)) this.say(p, 'Received: ' + itemName(it)); else { const h = this.act(p); this.dropLoot(h.z, h.x, h.y, [it], p); this.say(p, `Your bags are full. ${itemName(it)} lies at your feet`, 'bad'); } }
+  take(p, l, z) { while (l.items.length) { const it = l.items[0]; if (!this.stow(p, it)) { this.say(p, 'Your bags are full', 'bad'); return; } l.items.shift(); this.say(p, 'Looted: ' + itemName(it), 'q' + it.q); } z.loots = z.loots.filter(o => o !== l); p.ev.push(['snd', 'loot']); }
+  /* ---------- abilities ---------- */
+  face(e, x, y) { e.dir = (Math.round(Math.atan2(y - e.y, x - e.x) / (Math.PI / 4)) + 8) % 8; }
+  shoot(a, b, v, c, o = {}) { a.z.shots.push({ id: ++this.nid, x: a.x, y: a.y, z: a.k === 'imp' ? 26 : 44, b, v, c, src: a, ...o }); }
+  summon(h, k, x, y, life, silent) {
+    const P = PET[k], z = h.z, s = h.s, m = h.m; if (z.geo.solid(x, y, .2)) { x = h.x; y = h.y; } const mine = z.ents.filter(e => e.own === h && e.k === k && e.hp > 0), cap = k === 'thrall' ? (life ? 9 : 2 + (m.bones || 0)) : k === 'imp' ? 2 : 1; if (mine.length >= cap) { const o = mine.sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; this.drop1(o); }
+    const hp = h.mhp * P.hp * (1 + (m.peth || 0) / 100), e = this.ent(z, k, x, y, { team: 1, pet: true, own: h, P, hp, mhp: hp, dmg: s.dmg * P.dmg * (1 + (m[P.kind] || 0) / 100), rng: P.rng, rate: P.rate, sp: P.sp, life: life || 0, name: P.n }); this.ring(z, x, y, .9, '#58c890'); if (!silent) this.snd(z, 'raise', x, y); return e;
+  }
+  curse(h, e, mul = 1) { const d = 8 * (1 + (h.m.curse || 0) / 100); e.curse = Math.max(e.curse || 0, d); e.rotV = h.s.dmg * .3 * mul; e.rotBy = h; if (!e.tgt && !e.f.still) e.tgt = h; }
+  power(h, id) { return 1 + (h.m['pw:' + id] || 0) / 100; }
+  cast(h, i, tid) {
+    const A = abilitiesOf(h.c)[i]; if (!A || !A.id || h.down || h.stun > 0 || h.gcd > 0) return false; const id = A.id, B = ABIL[id], z = h.z; if (h.c.lv < A.need) { if (h.p.active === h.id) h.p.ev.push(['num', r2(h.x), r2(h.y), 66, 'Learned at level ' + A.need, '#b0a080']); return false; } if ((h.cds[id] || 0) > 0) return false;
+    let t = tid ? z.ents.find(e => e.id === tid && e.team === 2 && e.hp > 0) : null; if (!t) t = h.tgt?.hp > 0 && h.tgt.team === 2 ? h.tgt : null; if (!t || H(t.x - h.x, t.y - h.y) > 9) t = this.foes(z, h.x, h.y, 8).filter(e => z.geo.sees(h.x, h.y, e.x, e.y)).sort((a, b) => H(a.x - h.x, a.y - h.y) - H(b.x - h.x, b.y - h.y))[0];
+    const s = h.s, p = s.dmg * this.power(h, id), near = r => this.foes(z, h.x, h.y, r), snd = n => this.snd(z, n, h.x, h.y); if (B.aim && !t) { if (h.p.active === h.id) h.p.ev.push(['num', r2(h.x), r2(h.y), 66, 'No target', '#b0a080']); return false; } if (B.aim) this.face(h, t.x, t.y);
+    const mates = () => z.ents.filter(e => e.hero && !e.down); let ok = true;
+    switch (id) {
+      case 'd1': this.ring(z, h.x, h.y, 2.6, '#b0a080'); this.ev(z, 'shake', 6); snd('slam'); for (const e of near(2.6)) { this.hurt(e, p * 1.6, h); e.stun = Math.max(e.stun, e.big ? .3 : 1.6); e.tgt = e.f.still ? null : h; } break;
+      case 'd2': h.shield = 6; snd('guard'); break;
+      case 'd3': this.ring(z, h.x, h.y, 6, '#8a8680', .6); snd('chain'); for (const e of near(6)) { if (e.f.still) continue; e.tgt = h; if (e.big) continue; for (let n = 0; n < 40 && H(e.x - h.x, e.y - h.y) > 1.1; n++) { const x = e.x + (h.x - e.x) * .08, y = e.y + (h.y - e.y) * .08; if (z.geo.solid(x, y)) break; e.x = x; e.y = y; } e.slow = 2; } break;
+      case 'd4': if (!t || H(t.x - h.x, t.y - h.y) > 2.4 + (t.big ? .9 : 0)) { ok = false; break; } this.face(h, t.x, t.y); this.hurt(t, p * 3, h); this.heal(h, h.mhp * .15, h); this.ring(z, t.x, t.y, 1, '#e0c070'); snd('slam'); break;
+      case 'sd1': for (const e of mates()) { e.rampart = 6; this.ring(z, e.x, e.y, 1, '#a0a4a8', .7); } snd('guard'); break;
+      case 'sd2': h.pyre = 8; this.ring(z, h.x, h.y, 1.4, '#e06a20', .7); snd('fire'); break;
+      case 'sd3': z.marks.push({ x: h.x, y: h.y, r: 3.2, t: 0, d: 8, kind: 'holy', by: h, v: p * .9, tick: 0 }); snd('bless'); break;
+      case 'l1': this.ring(z, t.x, t.y, 2.3, '#e06a20'); this.ev(z, 'burst', r2(t.x), r2(t.y), '#ff9a30', 22); snd('fire'); for (const e of this.foes(z, t.x, t.y, 2.3)) this.hurt(e, p * 2, h); break;
+      case 'l2': this.shoot(h, t, p * 2.6, '#9a50e0', { fire: 4, big: 1 }); snd('bolt'); break;
+      case 'l3': this.ring(z, h.x, h.y, 3.6, '#8fb0c0'); snd('ice'); for (const e of near(3.6)) { this.hurt(e, p * .8, h); if (e.big) e.slow = 3; else { e.stun = 2.6; e.ice = 2.6; } } break;
+      case 'l4': { let a = h, cur = t; const hit = new Set(), pts = [[r2(h.x), r2(h.y)]]; for (let n = 0; n < 4 && cur; n++) { hit.add(cur); pts.push([r2(cur.x), r2(cur.y)]); this.hurt(cur, p * (1.9 - n * .25), h); a = cur; cur = this.foes(z, a.x, a.y, 4).find(e => !hit.has(e)); } this.ev(z, 'arc', pts); snd('storm'); break; }
+      case 'sl1': z.marks.push({ x: t.x, y: t.y, r: 3, t: 0, d: 6, kind: 'ember', by: h, v: p * 1.15, tick: 0 }); snd('fire'); break;
+      case 'sl2': this.ring(z, h.x, h.y, 5.5, '#c0e0f0', .9); snd('ice'); for (const e of near(5.5)) { this.hurt(e, p * 1.4, h); if (e.big) { e.slow = 5; e.stun = Math.max(e.stun, .8); } else { e.stun = 4; e.ice = 4; } } break;
+      case 'sl3': h.tempest = 7; h.tt = 0; snd('storm'); break;
+      case 'b1': { const w = mates().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (!w || w.hp >= w.mhp * .98) { ok = false; break; } this.heal(w, w.mhp * .38 * this.power(h, id), h); this.ring(z, w.x, w.y, .9, '#c83030'); snd('heal'); break; }
+      case 'b2': for (const w of mates()) { w.hot = 6; w.hotV = w.mhp * .065 * this.power(h, id); w.hotBy = h; } this.ring(z, h.x, h.y, 4, '#d8b060', .8); snd('heal'); break;
+      case 'b3': this.hurt(t, p * 1.6, h); if (t.big) t.slow = 2; else if (t.hp > 0) { t.stun = 4.5; t.sleep = 1; } snd('hush'); break;
+      case 'b4': { const f = z.ents.find(e => e.hero && e.down); if (f) this.revive(f, .5, h); else for (const w of mates()) this.heal(w, w.mhp * .15, h); this.ring(z, h.x, h.y, 2.4, '#e8dcc0', .9); snd('bless'); break; }
+      case 'sb1': for (const w of mates()) { this.heal(w, w.mhp * .45, h); this.ring(z, w.x, w.y, 1, '#c83030', .8); } snd('heal'); break;
+      case 'sb2': for (const w of mates()) w.ward = w.mhp * .25 * s.heal; this.ring(z, h.x, h.y, 5, '#d8b060', .9); snd('bless'); break;
+      case 'sb3': { this.ring(z, t.x, t.y, 3, '#e8d090', .8); let sum = 0; for (const e of this.foes(z, t.x, t.y, 3)) sum += this.hurt(e, p * 2.8, h); const l = mates(); for (const w of l) this.heal(w, Math.min(sum * .5 / l.length, w.mhp * .5), null); snd('bless'); break; }
+      case 'n1': { const a = R() * 6.3; this.summon(h, 'thrall', h.x + Math.cos(a), h.y + Math.sin(a), 0); break; }
+      case 'n2': this.ring(z, t.x, t.y, 2.4, '#4a8a50', .7); snd('curse'); for (const e of this.foes(z, t.x, t.y, 2.4)) this.curse(h, e, this.power(h, id)); break;
+      case 'n3': for (let n = 0; n < 2; n++) this.summon(h, 'imp', h.x + rnd(-1, 1), h.y + rnd(-1, 1), 22, n); break;
+      case 'n4': this.summon(h, 'golem', h.x + .8, h.y + .8, 26); this.ev(z, 'shake', 5); break;
+      case 'sn1': for (let n = 0; n < 4; n++) { const a = n * 1.57 + .4; this.summon(h, 'thrall', h.x + Math.cos(a) * 1.4, h.y + Math.sin(a) * 1.4, 14, n); } break;
+      case 'sn2': { const l = z.ents.filter(e => e.own === h && e.hp > 0 && (e.k === 'imp' || (e.k === 'thrall' && e.life))); if (!l.length) l.push(...z.ents.filter(e => e.own === h && e.k === 'thrall' && e.hp > 0)); if (!l.length) { ok = false; break; } for (const e of l) { this.ring(z, e.x, e.y, 2.4, '#c03010'); this.ev(z, 'burst', r2(e.x), r2(e.y), '#e05a20', 18); for (const f of this.foes(z, e.x, e.y, 2.4)) this.hurt(f, p * 2.3, h); this.drop1(e); } snd('fire'); break; }
+      case 'sn3': this.ring(z, h.x, h.y, 6, '#4a8a50', 1); snd('bell'); for (const e of near(6)) { this.curse(h, e, 2 * this.power(h, id)); e.slow = 6; } break;
+    }
+    if (!ok) return false; h.gcd = .35; if (!(h.m.echo && R() * 100 < h.m.echo)) h.cds[id] = B.cd * Math.max(.35, 1 - (h.s.cdr + (h.m['cd:' + id] || 0)) / 100); h.an = 2; h.at = 0; h.cd = Math.max(h.cd, .4); return true;
+  }
+  revive(h, f, by) { h.down = 0; h.hp = h.mhp * f; h.an = 0; h.at = 0; h.stun = 0; this.ring(h.z, h.x, h.y, 1, '#c8a850'); this.say(null, h.name + (by ? ' is raised by ' + by.name : ' is back on their feet')); }
+  tonic(h, k = 'tonic') {
+    const p = h.p; if (h.down || !(p.pot[k] > 0)) return; if (k === 'tonic') { if (h.hp >= h.mhp || h.sip > 0) return; h.sip = 1.5; this.heal(h, h.mhp * .5); } else { if (p.buff[k] > this.t + 170) return; p.buff[k] = this.t + 180; this.say(p, D.POTIONS[k].n + ': ' + D.POTIONS[k].d); } p.pot[k]--; p.dirty = true; this.snd(h.z, 'drink', h.x, h.y);
+  }
+  /* ---------- movement ---------- */
+  slide(e, dx, dy) { const g = e.z.geo, { x, y } = e; this.face(e, x + dx, y + dy); if (!g.solid(x + dx, y + dy, .18)) { e.x += dx; e.y += dy; } else if (!g.solid(x + dx, y, .18)) e.x += dx; else if (!g.solid(x, y + dy, .18)) e.y += dy; else { e.path = []; return false; } return true; }
+  walk(e, dt) { if (!e.path.length) return false; const [tx, ty] = e.path[0], d = H(tx - e.x, ty - e.y), s = e.sp * (e.slow > 0 ? .5 : 1) * dt; if (d <= s + .03) { e.path.shift(); if (!e.z.geo.solid(tx, ty, .18)) { e.x = tx; e.y = ty; } return e.path.length > 0; } const ox = e.x, oy = e.y, ok = this.slide(e, (tx - e.x) / d * s, (ty - e.y) / d * s);
+    if (H(e.x - ox, e.y - oy) > s * .4 && ok) { e.jam = 0; return true; } e.jam = (e.jam || 0) + dt; if (e.jam > .25) this.nudge(e, s); if (e.jam > .9) { e.jam = 0; e.path = []; return false; } if (!ok) e.path = [[tx, ty]]; return true; }
+  /* pinched in a corner: ease toward the middle of the nearest open cell */
+  nudge(e, s) { const g = e.z.geo; let b = null, bd = 9; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const u = (e.x | 0) + i, v = (e.y | 0) + j; if (u < 0 || v < 0 || u >= g.W || v >= g.H || g.nav[v * g.W + u]) continue; const d = H(u + .5 - e.x, v + .5 - e.y); if (d < bd) { bd = d; b = [u + .5, v + .5]; } } if (b && bd > .02) { const k = Math.min(1, s / bd); e.x += (b[0] - e.x) * k; e.y += (b[1] - e.y) * k; } }
+  go(e, x, y) { e.path = e.z.geo.path(e.x, e.y, x, y); }
+  anim(e, mv) { if (e.an === 2 || e.an === 4) { if (e.at * (e.an === 4 ? 4 : 12) < 6) return; } const n = mv ? 1 : 0; if (e.an !== n) { e.an = n; e.at = 0; } }
+  engage(e, t, dt, rng, rate, shot) { const d = H(t.x - e.x, t.y - e.y), r = rng + (t.big ? .9 : 0), g = e.z.geo; if (d <= r && (!shot || d < 1.5 || g.sees(e.x, e.y, t.x, t.y))) { e.path = []; if (e.cd <= 0) { e.an = 2; e.at = 0; e.cd = rate; this.face(e, t.x, t.y); e.hit = { t, at: .24 }; } else if (e.an !== 2) this.face(e, t.x, t.y); return false; } e.rep = (e.rep || 0) - dt; if (e.rep <= 0 || !e.path.length) { e.rep = .45 + R() * .2; this.go(e, t.x, t.y); } return this.walk(e, dt); }
+  strike(e, t) {
+    if (t.z !== e.z || t.hp <= 0) return; let v = e.hero ? e.s.dmg : e.dmg; const shot = e.hero ? CLASS[e.cls].shot : e.pet ? e.P.shot : e.f.shot; if (e.hero && e.p.buff.might > this.t) v *= 1.25; if (e.pyre > 0) { v *= 1.6; if (t.team === 2) this.ignite(t, e, 3); }
+    if (shot) this.shoot(e, t, v, shot); else if (H(t.x - e.x, t.y - e.y) < (e.rng || CLASS[e.cls]?.rng || 1.2) + (t.big || e.big ? 1.4 : .9)) { this.hurt(t, v, e); if (e.k === 'golem') for (const o of this.foes(e.z, e.x, e.y, 2)) if (o !== t) this.hurt(o, v * .6, e, { quiet: 1 }); }
+  }
+  /* ---------- minds ---------- */
+  danger(h) { /* where the rites want this hero: [x,y] to walk to, or null */
+    for (const m of h.z.marks) { const d = H(m.x - h.x, m.y - h.y); if (m.kind === 'avoid' && d < m.r + .35) { let a = Math.atan2(h.y - m.y, h.x - m.x) || 0; for (const o of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const x = m.x + Math.cos(a + o) * (m.r + .8), y = m.y + Math.sin(a + o) * (m.r + .8); if (!h.z.geo.solid(x, y) && !h.z.marks.some(q => q !== m && q.kind === 'avoid' && H(q.x - x, q.y - y) < q.r)) return [x, y]; } return [m.x + Math.cos(a) * (m.r + 1), m.y + Math.sin(a) * (m.r + 1)]; }
+      if (m.kind === 'share' && d > m.r * .55) return [m.x + (h.i % 2 ? .4 : -.4), m.y + (h.i > 1 ? .4 : -.4)]; if (m.kind === 'nova' && d > m.r * .75) return [m.x, m.y]; if (m.kind === 'spread') { const o = h.z.ents.filter(e => e.hero && e !== h && !e.down && H(e.x - h.x, e.y - h.y) < m.r + .5)[0]; if (o && (m.on === h || m.on === o)) { const a = Math.atan2(h.y - o.y, h.x - o.x) + h.i * .5; for (const k of [0, .8, -.8, 1.6, -1.6, 3]) { const x = h.x + Math.cos(a + k) * 1.6, y = h.y + Math.sin(a + k) * 1.6; if (!h.z.geo.solid(x, y)) return [x, y]; } } } } return null; }
+  leaderOf(h) { if (h.p.sock) return this.act(h.p); let b = null, bd = 1e9; for (const p of this.players.values()) if (p.sock) { const a = this.act(p); if (a.z === h.z) { const d = H(a.x - h.x, a.y - h.y); if (d < bd) { bd = d; b = a; } } } return b || h; }
+  hero(h, dt) {
+    const z = h.z; for (const k in h.cds) if ((h.cds[k] -= dt) <= 0) delete h.cds[k]; for (const k of ['shield', 'rampart', 'pyre', 'gcd', 'sip']) if (h[k] > 0) h[k] -= dt; const ctl = h.p.sock && h.p.active === h.id, fight = z.fight;
+    if (h.hot > 0 && !h.down) { h.hot -= dt; h.ht = (h.ht || 0) - dt; if (h.ht <= 0) { h.ht = 1; this.heal(h, h.hotV, h.hotBy); } } if (h.m.regen && !h.down) { h.rt = (h.rt || 5) - dt; if (h.rt <= 0) { h.rt = 5; h.hp = Math.min(h.mhp, h.hp + h.mhp * h.m.regen / 100); } }
+    if (h.down) { h.dt += dt; const m = z.ents.find(e => e.hero && !e.down); if (m && ((!fight && h.dt > 3) || h.dt > 45)) { if (H(m.x - h.x, m.y - h.y) > 6) { h.x = m.x; h.y = m.y; } this.revive(h, .4); } return; }
+    if (h.tempest > 0) { h.tempest -= dt; h.tt -= dt; if (h.tt <= 0) { h.tt = .5; const l = this.foes(z, h.x, h.y, 5.5); if (l.length) { const t = pick(l); this.ev(z, 'arc', [[r2(t.x), r2(t.y) - 4], [r2(t.x), r2(t.y)]]); this.hurt(t, h.s.dmg * .95, h); } } }
+    if (!fight) h.hp = Math.min(h.mhp, h.hp + h.mhp * .06 * dt); if (h.stun > 0) return this.anim(h, false); if (h.tgt && (h.tgt.hp <= 0 || h.tgt.z !== z)) h.tgt = null; const K = CLASS[h.cls], hit = t => this.engage(h, t, dt, K.rng, h.s.rate, K.shot); let mv = false;
+    if (ctl) {
+      if (h.dirv && this.t - h.dirt < .6) { h.tgt = h.goal = null; h.path = []; const m = H(...h.dirv) || 1, s = h.sp * (h.slow > 0 ? .5 : 1) * dt; mv = this.slide(h, h.dirv[0] / m * s, h.dirv[1] / m * s); }
+      else if (h.tgt) mv = hit(h.tgt);
+      else { mv = this.walk(h, dt); if (h.goal) { const g = h.goal; if (H(g.x - h.x, g.y - h.y) < (h.path.length ? 1.75 : 2.7)) { h.goal = null; h.path = []; mv = false; this.face(h, g.x, g.y); this.use(h, g); } else if (!h.path.length) h.goal = null; } if (!mv && !h.path.length && !h.goal) { const a = this.live(z, 2).filter(e => e.tgt && H(e.x - h.x, e.y - h.y) < K.rng + 1).sort((a, b) => H(a.x - h.x, a.y - h.y) - H(b.x - h.x, b.y - h.y))[0]; if (a) h.tgt = a; } }
+    } else {
+      const l = this.leaderOf(h), way = this.danger(h);
+      if (way) { const d = H(way[0] - h.x, way[1] - h.y) || 1; if (d > .15) mv = this.slide(h, (way[0] - h.x) / d * h.sp * dt, (way[1] - h.y) / d * h.sp * dt); }
+      else {
+        if (l.z === z) { const far = H(l.x - h.x, l.y - h.y); if (far > 10) { h.tgt = null; if (far > 17) { h.x = l.x; h.y = l.y; h.path = []; } } else if (!h.tgt || R() < dt * .7) { const c = this.live(z, 2).filter(e => (e.tgt || e.f.still) && H(e.x - l.x, e.y - l.y) < 9), s = c.find(e => e.f.still); h.tgt = s || l.tgt || c.sort((a, b) => H(a.x - h.x, a.y - h.y) - H(b.x - h.x, b.y - h.y))[0] || null; } }
+        h.think -= dt; if (h.think <= 0) { h.think = .45; this.brain(h, z, l); }
+        if (h.tgt) mv = hit(h.tgt); else if (l !== h) { const a = h.i * 1.9 + 1 + (h.p.sock ? 0 : h.id), gx = l.x + Math.cos(a) * 1.2, gy = l.y + Math.sin(a) * 1.2; if (H(gx - h.x, gy - h.y) > (h.path.length ? .3 : 1.1)) { h.rep = (h.rep || 0) - dt; if (h.rep <= 0) { h.rep = .35; const s = z.geo.solid(gx, gy); this.go(h, s ? l.x : gx, s ? l.y : gy); } } mv = this.walk(h, dt); }
+      }
+    }
+    h.cd -= dt; this.anim(h, mv);
+  }
+  brain(h, z) {
+    const m = z.ents.filter(e => e.hero), low = m.filter(e => !e.down && e.hp < e.mhp * .62).length, hurt = m.filter(e => !e.down && e.hp < e.mhp * .78).length, dead = m.some(e => e.down), t = h.tgt, near = t && H(t.x - h.x, t.y - h.y) < 7, n = this.foes(z, h.x, h.y, 2.5).length, C = i => this.cast(h, i), sig = abilitiesOf(h.c)[4].id;
+    if (h.hp < h.mhp * .35 && h.p.sock && h.p.pot.tonic > 2 && z.fight) this.tonic(h);
+    if (h.cls === 'monk') { if (dead && C(3)) return; if (low && C(0)) return; if (hurt > 1 && C(1)) return; if (low > 1 && (sig === 'sb1' || sig === 'sb2') && C(4)) return; if (near) { if (sig === 'sb3' && C(4)) return; if (R() < .5) C(2); } }
+    else if (h.cls === 'necro') { const mine = z.ents.filter(e => e.own === h && e.hp > 0); if (mine.filter(e => e.k === 'thrall' && !e.life).length < 2 + (h.m.bones || 0) && C(0)) return; if (near) { if (t.curse > 0 || !C(1)) { if (C(2)) return; if ((t.big || this.foes(z, t.x, t.y, 4).length > 2) && C(3)) return; if (sig === 'sn2' ? mine.some(e => e.k === 'imp' && e.life < 5) : sig) C(4); } } }
+    else if (near) { if (h.cls === 'knight') { if (n && C(0)) return; if (h.hp < h.mhp * .6 && C(1)) return; if (this.live(z, 2).some(e => e.tgt && e.tgt !== h && !e.big && H(e.x - h.x, e.y - h.y) < 6) && C(2)) return; if (C(3)) return; if (sig === 'sd1' ? low > 1 : sig) C(4); } else { if (n && C(2)) return; if (sig && (t.big || this.foes(z, t.x, t.y, 3).length > 1) && C(4)) return; if (C(3) || C(0)) return; C(1); } }
+  }
+  petMind(e, dt) {
+    const h = e.own, z = e.z; if (e.life && (e.life -= dt) <= 0) { this.ring(z, e.x, e.y, .7, '#58c890'); this.drop1(e); return; } if (h.z !== z || H(h.x - e.x, h.y - e.y) > 16) { e.x = h.x; e.y = h.y; if (h.z !== z) { this.drop1(e); e.z = h.z; h.z.ents.push(e); } e.path = []; e.tgt = null; return; }
+    if (e.stun > 0) return this.anim(e, false); if (e.tgt && (e.tgt.hp <= 0 || e.tgt.z !== e.z)) e.tgt = null; e.think -= dt; if (e.think <= 0) { e.think = .5; e.tgt = h.tgt?.hp > 0 ? h.tgt : this.live(z, 2).filter(f => f.tgt && H(f.x - h.x, f.y - h.y) < 8).sort((a, b) => H(a.x - e.x, a.y - e.y) - H(b.x - e.x, b.y - e.y))[0] || null; if (e.P.taunt && z.fight) for (const f of this.foes(z, e.x, e.y, 4)) if (!f.f.still && R() < .5) f.tgt = e; }
+    let mv; if (e.tgt) mv = this.engage(e, e.tgt, dt, e.rng, e.rate, e.P.shot); else { const a = e.id * 2.4, x = h.x + Math.cos(a) * 1.7, y = h.y + Math.sin(a) * 1.7; if (H(x - e.x, y - e.y) > (e.path.length ? .3 : 1.2)) { e.rep = (e.rep || 0) - dt; if (e.rep <= 0) { e.rep = .5; const s = z.geo.solid(x, y); this.go(e, s ? h.x : x, s ? h.y : y); } } mv = this.walk(e, dt); } e.cd -= dt; this.anim(e, mv);
+  }
+  foeMind(e, dt) {
+    const z = e.z; if (e.burn > 0) { e.burn -= dt; e.bt = (e.bt || 0) - dt; if (e.bt <= 0) { e.bt = 1; this.hurt(e, e.burnV || 5, e.burnBy, { flat: 1, quiet: 1 }); if (e.hp <= 0) return; } } if (e.curse > 0) { e.curse -= dt; e.ct = (e.ct || 0) - dt; if (e.ct <= 0) { e.ct = 1; this.hurt(e, e.rotV, e.rotBy, { flat: 1, quiet: 1 }); if (e.hp <= 0) return; } }
+    if (e.f.still) { e.lifeT = (e.lifeT || 13) - dt; if (e.lifeT <= 0) { if (z.boss) { z.boss.hp = Math.min(z.boss.mhp, z.boss.hp + z.boss.mhp * .09); this.num(z.boss, 'She drinks the flame', '#ffb050'); } this.drop1(e); } return; }
+    if (e.stun > 0) return this.anim(e, false); e.cd -= dt; if (e.tgt && (e.tgt.down || e.tgt.hp <= 0 || e.tgt.z !== z)) e.tgt = null;
+    if (!e.tgt && !e.back) { let b = null, bd = e.big ? 5.5 : e.k === 'hound' ? 5 : 3.9; for (const h of z.ents) if (h.team === 1 && !h.down && h.hp > 0) { const d = H(h.x - e.x, h.y - e.y); if (d < bd) { bd = d; b = h; } } if (b && z.geo.sees(e.x, e.y, b.x, b.y)) { e.tgt = b; if (e.big && !e.on) { e.on = true; e.rites = D.RITES[e.k].map(r => [...r, r[2] * .55]); this.banner(z, e.f.n); this.snd(z, 'boss'); this.talk(z, { boss: 'sexton' }[e.k]); } } }
+    let mv = false; if (e.tgt && H(e.x - e.hx, e.y - e.hy) > (e.big ? 10 : 14)) { e.tgt = null; e.back = 1; this.go(e, e.hx, e.hy); }
+    if (e.big && e.on && e.tgt) this.rites(z, e, dt);
+    if (e.tgt) { if (e.an !== 4 || e.at * 4 >= 6) mv = this.engage(e, e.tgt, dt, e.rng, e.rate, e.f.shot); }
+    else if (e.back || (e.on && !e.tgt)) { if (!e.path.length && H(e.x - e.hx, e.y - e.hy) > .6) this.go(e, e.hx, e.hy); mv = this.walk(e, dt); e.hp = Math.min(e.mhp, e.hp + e.mhp * .3 * dt); if (!mv) { e.back = 0; if (e.big) { e.on = false; e.hp = e.mhp; z.marks = []; for (const o of [...z.ents]) if (o.tag === 'add' || o.f?.still) this.drop1(o); } } }
+    else { e.think -= dt; if (e.think <= 0) { e.think = rnd(2, 7); const x = e.hx + rnd(-1.5, 1.5), y = e.hy + rnd(-1.5, 1.5); if (!z.geo.solid(x, y, .35) && z.geo.clear(e.x, e.y, x, y)) e.path = [[x, y]]; } const s = e.sp; e.sp *= .45; mv = this.walk(e, dt); e.sp = s; } this.anim(e, mv);
+  }
+  rites(z, e, dt) {
+    const f = e.hp / e.mhp, fast = this.w.diff === 'grim' ? 1.25 : 1; e.rest = (e.rest || 0) - dt; for (const r of e.rites) { r[3] -= dt * fast; if (f > r[0] || r[3] > 0 || e.rest > 0) continue; r[3] = r[2]; e.rest = 3.4; e.an = 4; e.at = 0; e.cd = 2; e.path = []; this.ev(z, 'rite', D.RITE_TEXT[r[1]]); this.snd(z, 'rite'); const hs = z.ents.filter(h => h.hero && !h.down), n = hs.length, base = e.dmg, M = (x, y, rr, d, v, kind, on) => z.marks.push({ x, y, r: rr, t: 0, d, v, kind, on, src: e });
+      switch (r[1]) {
+        case 'slam': M(e.x, e.y, 3.1, 1.75, base * 2.6, 'avoid'); break;
+        case 'marks': for (const h of hs) M(h.x, h.y, 1.45, 1.6, base * 1.9, 'avoid'); if (f < .4) for (const h of hs) { const a = R() * 6.3; M(h.x + Math.cos(a) * 2.6, h.y + Math.sin(a) * 2.6, 1.45, 2.1, base * 1.9, 'avoid'); } break;
+        case 'share': { const h = pick(hs); M(h.x, h.y, 2, 3.4, base * 1.5 * n, 'share'); break; }
+        case 'spread': for (const h of hs.sort(() => R() - .5).slice(0, Math.max(1, n - 1))) M(h.x, h.y, 2.1, 3.6, base * 1.7, 'spread', h); break;
+        case 'nova': M(e.x, e.y, 2.6, 2.8, base * 2.4, 'nova'); break;
+        case 'candles': for (let i = 0; i < 3; i++) { for (let k = 0; k < 20; k++) { const a = i * 2.09 + R(), x = e.hx + Math.cos(a) * rnd(3, 4.6), y = e.hy + Math.sin(a) * rnd(3, 4.6); if (!z.geo.solid(x, y, .4)) { this.foe(z, 'candle', x, y, e.lv, { tag: 'add' }); break; } } } break;
+        case 'raise': for (let i = 0; i < 3; i++) { const a = i * 2.1 + R(), x = e.x + Math.cos(a) * 2.8, y = e.y + Math.sin(a) * 2.8; if (z.geo.solid(x, y)) continue; const o = this.foe(z, e.k === 'mire' ? 'drowned' : i ? 'ghoul' : 'bones', x, y, e.lv - 1, { tag: 'add' }); o.hp = o.mhp *= .5; o.tgt = pick(hs); this.ring(z, x, y, 1, '#c8a850'); } break;
+      } break; }
+  }
+  marks(z, dt) {
+    z.marks = z.marks.filter(m => {
+      m.t += dt; if (m.on) { if (m.on.down || m.on.z !== z) return false; m.x = m.on.x; m.y = m.on.y; } const hs = z.ents.filter(e => e.team === 1 && e.hp > 0 && !e.down);
+      if (m.by) { m.tick -= dt; if (m.tick <= 0) { m.tick = 1; for (const e of this.foes(z, m.x, m.y, m.r)) this.hurt(e, m.v, m.by, { quiet: 1 }); if (m.kind === 'holy') for (const h of hs) if (h.hero && H(h.x - m.x, h.y - m.y) < m.r) this.heal(h, h.mhp * .06, m.by); if (m.kind === 'ember') this.ev(z, 'burst', r2(m.x + rnd(-2, 2)), r2(m.y + rnd(-2, 2)), '#ff9a30', 10); } return m.t < m.d; }
+      if (m.t < m.d) return true; const inn = h => H(h.x - m.x, h.y - m.y) < m.r, hit = (h, v) => { this.hurt(h, v, m.src || null, { flat: 1 }); if (h.hero && m.kind !== 'share') h.stun = Math.max(h.stun, .5); }; this.ring(z, m.x, m.y, m.kind === 'nova' ? 9 : m.r, m.kind === 'share' ? '#d8d0b0' : '#d8b45a'); this.ev(z, 'shake', m.kind === 'spread' ? 3 : 7); this.snd(z, 'slam', m.x, m.y);
+      if (m.kind === 'avoid') for (const h of hs) { if (inn(h)) hit(h, m.v); } else if (m.kind === 'nova') { for (const h of hs) if (!inn(h) && H(h.x - m.x, h.y - m.y) < 13) hit(h, m.v); }
+      else if (m.kind === 'share') { const l = hs.filter(h => h.hero && inn(h)); if (l.length) for (const h of l) hit(h, m.v / l.length); else for (const h of hs) if (h.hero) hit(h, m.v * .6); } else if (m.kind === 'spread') { for (const h of hs) if (h.hero && inn(h)) hit(h, h === m.on ? m.v * .45 : m.v); } return false;
+    });
+  }
+  /* ---------- things in the world ---------- */
+  use(h, g) {
+    const p = h.p, z = h.z, W = this.w; if (g.loot) { const l = z.loots.find(o => o.id === g.loot && o.p === p.id); if (l) this.take(p, l, z); return; } if (g.npc) { const n = z.ents.find(e => e.id === g.npc); if (n) { this.face(n, h.x, h.y); this.npc(p, n); } return; }
+    const u = z.geo.uses.find(u => u.id === g.use); if (!u) return; const key = z.id + ':' + (z.geo.depth ? z.ver + ':' : '') + u.id + (this.multi ? ':' + p.id : '');
+    if (u.t === 'fire') { if (W.lit[u.i]) return; if (W.q < 5) return this.say(p, 'Reeve Halden will know how to light this', 'bad'); if (this.live(z, 2).some(e => e.tag === u.id && H(e.x - u.x, e.y - u.y) < 7)) return this.say(p, 'Slay the guards around the watchfire first', 'bad'); W.lit[u.i] = 1; this.ring(z, u.x, u.y, 3, '#e06a20', 1); this.snd(z, 'fire'); this.say(null, 'A watchfire burns again'); for (const q of this.players.values()) for (const o of q.heroes) if (o.z === z) this.gainXp(o, 45); if (W.lit.every(Boolean)) { W.q = Math.max(W.q, 6); this.gate(z); this.banner(z, 'The iron gate stands open'); } this.dirtyAll(); }
+    else if (u.t === 'chest') { if (W.opened[key]) return this.say(p, 'Already empty'); W.opened[key] = 1; const lv = z.geo.depth ? (z.geo.depth <= 3 ? 4 + z.geo.depth : 9 + z.geo.depth) : 10, items = [make(pick(['weapon', 'armour', 'hands', 'feet', 'neck', 'ring']), pick(p.classes), lv, R() < .35 ? 3 : 2)]; if (R() < .4) items.push(make(pick(['neck', 'ring', 'hands', 'feet']), pick(p.classes), lv, R() < .2 ? 4 : 2)); if (R() < .06 + D.DIFF[W.diff].loot / 2) { const l = D.UNIQUE.filter(o => (o.from === 'crypt' || o.from === 'any') && (!o.cls || p.classes.includes(o.cls))); items.push(makeUnique(pick(l), lv)); } const s = 10 + lv * 4; p.silver += s; this.say(p, s + ' silver'); this.mat(p, pick(['iron', 'cloth', 'bone', 'ash']), 2); this.dropLoot(z, h.x, h.y, items, p); this.snd(z, 'chest', u.x, u.y); if (R() < .4) this.page(z); this.dirtyAll(); }
+    else if (u.t === 'stash') { p.ev.push(['stash']); p.at = { x: h.x, y: h.y, z, k: 'stash' }; }
+    else if (u.t === 'exit') this.travel(p, h, u);
+  }
+  travel(p, h, u) {
+    const W = this.w, z = h.z; if (u.to === 'crypt1' && z.id === 'parish' && W.q < 8) return this.say(p, 'The crypt door is sealed with lead', 'bad'); if (u.to === 'fen' && W.q < 10) return this.say(p, 'The west road is under water. Not yet', 'bad'); if (u.boss && z.boss) return this.say(p, 'Something still stands between you and the stairs', 'bad'); if (u.to === 'crypt4' && W.q < 12) return this.say(p, 'The stair below is choked with rubble', 'bad');
+    if (z.fight && !this.multi && z.boss?.on) return this.say(p, 'Not while it is watching', 'bad'); const inCrypt = [...this.players.values()].some(q => q.heroes.some(o => o.z.id.startsWith('crypt'))); if (u.to === 'crypt1' && z.id === 'parish' && !inCrypt) { for (const k of [...this.zones.keys()]) if (k.startsWith('crypt')) this.zones.delete(k); W.seed = R() * 1e9 | 0; for (const k in W.opened) if (k.startsWith('crypt')) delete W.opened[k]; }
+    const to = this.zone(u.to), g = to.geo, at = u.id === 'up' && g.back ? g.back : g.from[z.id] || g.start; const go = [...p.heroes]; for (const q of this.players.values()) if (!q.sock && this.leaderOf(q.heroes[0]) === h) go.push(...q.heroes); go.forEach((o, i) => { if (o.z !== z) return; this.drop1(o); o.z = to; let x = at[0] + (i % 2) * .7, y = at[1] + (i >> 1) * .6; if (g.solid(x, y)) [x, y] = at; Object.assign(o, { x, y, path: [], tgt: null, goal: null, dirv: null }); if (o.down) this.revive(o, .4); to.ents.push(o); });
+    for (const e of [...z.ents]) if (e.pet && go.includes(e.own)) { this.drop1(e); e.z = to; e.x = e.own.x; e.y = e.own.y; e.tgt = null; e.path = []; to.ents.push(e); }
+    this.banner(to, g.name + (g.depth > 3 ? ', floor ' + g.depth : ''), p); if (g.depth) { W.deepest = Math.max(W.deepest, g.depth); if (to.omens?.length) this.say(p, 'Omen: ' + to.omens.map(o => D.OMEN[o][0] + '. ' + D.OMEN[o][1]).join('. '), 'bad'); } if (!to.met) { to.met = 1; this.talk(to, { crypt1: 'crypt', fen: 'fen' }[u.to]); } p.dirty = true; p.shop = null;
+  }
+  npc(p, n) {
+    const W = this.w, who = n.name, dlg = (t, o) => { p.dlg = o; p.ev.push(['dialog', who, t, o.map(x => x[0])]); }, reward = (xp, s, items) => { p.silver += s; for (const h of p.heroes) this.gainXp(h, xp); items.forEach(i => this.give(p, i)); for (const q of this.players.values()) if (q !== p) { if (q.sock) { q.silver += s; const c = q.classes[0], w = items.find(i => i.cls === c) || (items.length ? make(items[0].slot, c, items[0].il, items[0].q) : null); if (w) this.give(q, w); } for (const h of q.heroes) this.gainXp(h, xp); } this.say(null, `Reward: ${s} silver, ${xp} experience`); this.snd(n.z, 'quest'); }, step = q => { if (W.q !== q) return false; W.q++; W.kills = 0; this.dirtyAll(); return true; }, l = Math.max(...p.heroes.map(h => h.c.lv));
+    p.at = { x: n.x, y: n.y, z: n.z, k: n.act };
+    switch (n.act) {
+      case 'halden':
+        if (W.q === 0) return dlg('You came to fight the dead in that? Rags and sticks? Prove you can hold them by the right end. Rats have grown fat on our graves. Kill eight at the edge of the village and I will find you something to wear.', [['Rats it is', () => step(0)], ['Not yet']]);
+        if (W.q === 1) return dlg('East side of the village, by the mud road. South of the last house too. Mind your ankles.', [['We go']]);
+        if (W.q === 2) return dlg('Eight tails. Good. These belonged to people who are not using them, and lately I check. Now the real work: ghouls on the heath. Put ten back in the dirt.', [['Take the clothes', () => step(2) && reward(70, 15, p.classes.map(c => make('armour', c, 3, 1)))]]);
+        if (W.q === 3) return dlg('East, along the mud road. You will smell them before you see them.', [['We go']]);
+        if (W.q === 4) return dlg('You are starting to look like trouble. Arm yourselves properly. Our fathers kept watchfires on the heath: north, south and far east. Robed folk put them out. Light them and the old gate will answer.', [['Take the weapons', () => step(4) && reward(120, 25, p.classes.map(c => make('weapon', c, 3, 1)))]]);
+        if (W.q === 5) return dlg('Kill whatever guards the fire, then light it. Gorm sells better steel if you have the silver.', [['Three fires, understood']]);
+        if (W.q === 6) return dlg('So it was our own sexton. Forty years he dug for us. Now he digs the other way. When he lifts that spade, do not be standing on marked ground.', [['We will bury him']]);
+        if (W.q === 7) return dlg('Then it is over. Why do you look like that? What do you mean, he was crying? What ledger? Give it here. No. No, keep it. There is a door in the burial yard we sealed with lead before my grandfather was born. Take the key. I do not want to know.', [['Take the key', () => step(7) && reward(160, 100, [])]]);
+        if (W.q === 8) return dlg('Three floors down, if the old plans tell the truth. They say a priory once stood there. They do not say why it was built downwards.', [['We are going']]);
+        return dlg(W.q >= 12 ? 'The well water tastes clean. I do not trust it. Keep the fires lit.' : 'Speak with Widow Aske. She reads the old hand better than I do, and she sleeps even less.', [['Quiet nights']]);
+      case 'aske':
+        if (W.q === 9) return dlg('Read this line with me. The sexton dug them up so that nothing could be collected. He was not robbing graves. He was hiding people. And you, forgive me, have killed the only man who was behind on a debt for our sake. The ledger names the one who keeps the count: an abbot who walked into the fen. Take the west road.', [['We will find him', () => step(9) && reward(320, 80, p.classes.map(c => make('neck', c, 8, 3)))]]);
+        if (W.q === 11) return dlg('So Father Mire is gone, and the water is lower. But I hear counting under my floor at night. It lost its clerk. It did not lose its appetite. The stair under the priory has opened, and I do not think it ends.', [['Then we go down', () => step(11) && reward(500, 150, p.classes.map(c => make('ring', c, 12, 3)))]]);
+        return dlg(W.q < 7 ? 'I buried my husband in the autumn. In the winter he knocked. The sexton had sold me a very shallow grave.' : W.q >= 12 ? `You have been down to floor ${W.deepest}. It knows your names by now. I would change them.` : 'He knocked again last night. Politely. I have started to leave the lamp on for him.', [['Rest, if you can']]);
+      case 'marta': return this.openShop(p, who, 'Do not ask what makes the tonic red.', [['Red Tonic', 'tonic', 10, 'Heals half your health', null, () => p.pot.tonic++], ...(p.bags < 5 ? [['Satchel', 'bag', 20 + p.bags * 25, '8 more bag slots', null, () => p.bags++]] : []), ...this.stock('marta', l, ['hands', 'feet', 'neck', 'ring', 'neck', 'ring'], p)]);
+      case 'gorm': return this.openShop(p, who, 'Steel is cheaper than a coffin. I also mend, improve and melt down.', this.stock('gorm', l, ['weapon', 'armour', 'weapon', 'armour', 'hands', 'feet'], p));
+      case 'lorn': return this.openShop(p, who, 'I ferry in one direction. The shop is for the hopeful.', [['Red Tonic', 'tonic', 14, 'Heals half your health', null, () => p.pot.tonic++], ...this.stock('lorn', Math.max(l, 9), ['weapon', 'armour', 'ring', 'neck'], p)]);
+      case 'hesper': return this.openShop(p, who, 'Scrap, cloth, dust and ash. I buy what falls off the dead, and sell it back.', Object.entries(D.MATS).map(([k, [m, c]]) => [m, 'm_' + k, c, `You have ${p.mats[k]}`, null, () => p.mats[k]++]));
+      case 'aldous': return this.openShop(p, who, 'Bring me ingredients and I will bring you regret, bottled.', ['might', 'stone'].map(k => { const o = D.POTIONS[k]; return [o.n, 'elixir', o.silver, o.d + '. Needs ' + Object.entries(o.cost).map(([m, c]) => `${c} ${D.MATS[m][0]}`).join(', '), null, () => p.pot[k]++, o.cost]; }).concat([['Red Tonic', 'tonic', 6, 'Heals half your health. Needs 1 Grave Cloth', null, () => p.pot.tonic++, { cloth: 1 }]]));
+    }
+  }
+  stock(w, l, slots, p) { const key = w + ':' + p.id + ':' + l, o = this.stocks[key] = this.stocks[key] || slots.flatMap(s => s === 'weapon' || s === 'armour' ? p.classes.map(c => make(s, c, l + (R() < .3 ? 1 : 0), R() < .3 ? 2 : 1)) : [make(s, KEYS[0], l, R() < .4 ? 2 : 1)]).slice(0, 14); return o.map(it => [itemName(it), null, Math.round(it.v * 2.6), '', it, () => { this.stocks[key] = o.filter(x => x !== it); p.bag.push(it); }]); }
+  openShop(p, n, t, l) { p.shop = l; p.ev.push(['shop', n, t, l.map(([a, i, c, d, it, , m]) => [a, i, c, d, it, m || null]), p.at.k]); }
+  nearAt(p, k) { const h = this.act(p); return p.at && h.z === p.at.z && H(h.x - p.at.x, h.y - p.at.y) < 5 && (!k || p.at.k === k); }
+  /* ---------- wishes from players: everything is checked here ---------- */
+  cmd(pid, m) {
+    const p = this.players.get(pid); if (!p || !m || typeof m !== 'object') return; const h = this.act(p), z = h.z, I = v => Number.isInteger(v), C = k => typeof k === 'string' && p.classes.includes(k) ? p.chars[k] : null, HE = k => p.heroes.find(o => o.cls === k), fin = Number.isFinite, item = i => I(i) && i >= 0 && i < p.bag.length ? p.bag[i] : null, done = () => { p.dirty = true; };
+    switch (m.t) {
+      case 'move': if (!h.down && fin(m.x) && fin(m.y)) { h.tgt = h.goal = null; h.dirv = null; this.go(h, clamp(m.x, .5, z.geo.W - .5), clamp(m.y, .5, z.geo.H - .5)); } break;
+      case 'dir': if (fin(m.x) && fin(m.y)) { h.dirv = m.x || m.y ? [clamp(m.x, -1, 1), clamp(m.y, -1, 1)] : null; h.dirt = this.t; } break;
+      case 'hit': { const e = z.ents.find(e => e.id === m.id && e.team === 2 && e.hp > 0); if (e && !h.down) { h.tgt = e; h.goal = null; h.dirv = null; } break; }
+      case 'use': { if (h.down) break; let g = null; if (m.loot) { const l = z.loots.find(o => o.id === m.loot && o.p === p.id); if (l) g = { loot: l.id, x: l.x, y: l.y }; } else if (m.npc) { const e = z.ents.find(e => e.id === m.npc && e.npc); if (e) g = { npc: e.id, x: e.x, y: e.y }; } else { const u = z.geo.uses.find(u => u.id === m.use); if (u) g = { use: u.id, x: u.x, y: u.y }; } if (g) { h.tgt = null; h.dirv = null; h.goal = g; if (H(g.x - h.x, g.y - h.y) >= 1.7) this.go(h, g.x, g.y); } break; }
+      case 'cast': if (I(m.i)) this.cast(h, m.i, m.id); break;
+      case 'drink': if (D.POTIONS[m.k]) this.tonic(h, m.k); break;
+      case 'lead': { const o = p.heroes.find(o => o.id === m.id); if (o && !o.down) { p.active = o.id; o.path = []; o.goal = null; h.dirv = null; done(); } break; }
+      case 'opt': { const o = p.dlg?.[m.i]; p.dlg = null; if (o?.[1] && this.nearAt(p)) o[1](); break; }
+      case 'equip': { const it = item(m.i); if (!it || it.k !== 'gear') break; const c = C(it.cls || m.c), o = c && HE(c.cls); if (!o) { this.say(p, 'Nobody here can use that', 'bad'); break; } if (c.lv < needLv(it)) { this.say(p, `Requires level ${needLv(it)}: ${itemName(it)}`, 'bad'); break; } const old = c.eq[it.slot]; p.bag.splice(m.i, 1); c.eq[it.slot] = it; if (old) p.bag.splice(m.i, 0, old); this.refit(o); p.ev.push(['snd', 'equip']); break; }
+      case 'off': { const c = C(m.c), it = c && Object.hasOwn(c.eq, m.s) && c.eq[m.s]; if (!it) break; if (!this.stow(p, it)) { this.say(p, 'Your bags are full', 'bad'); break; } c.eq[m.s] = null; this.refit(HE(m.c)); break; }
+      case 'swap': if (item(m.i) && item(m.j)) { [p.bag[m.i], p.bag[m.j]] = [p.bag[m.j], p.bag[m.i]]; done(); } break;
+      case 'toss': { const it = item(m.i); if (it) { p.bag.splice(m.i, 1); this.dropLoot(z, h.x, h.y, [it], p); done(); } break; }
+      case 'sell': { const it = item(m.i); if (it && p.shop && this.nearAt(p)) { p.bag.splice(m.i, 1); p.silver += it.v; this.say(p, `Sold ${itemName(it)} for ${it.v} silver`); p.ev.push(['snd', 'coin']); done(); } break; }
+      case 'junk': if (p.shop && this.nearAt(p)) { let s = 0; p.bag = p.bag.filter(it => { if (it.q > (m.q === 1 ? 1 : 0)) return true; s += it.v; return false; }); if (s) { p.silver += s; this.say(p, `Sold the lot for ${s} silver`); p.ev.push(['snd', 'coin']); } done(); } break;
+      case 'buy': { const o = I(m.i) && p.shop?.[m.i]; if (!o || !this.nearAt(p) || p.silver < o[2]) break; if (o[6] && Object.entries(o[6]).some(([k, n]) => p.mats[k] < n)) { this.say(p, 'You lack the materials', 'bad'); break; } if (o[4] && p.bag.length >= bagCap(p)) { this.say(p, 'Your bags are full', 'bad'); break; } p.silver -= o[2]; if (o[6]) for (const k in o[6]) p.mats[k] -= o[6][k]; o[5](); this.say(p, 'Bought: ' + o[0]); p.ev.push(['snd', 'coin']); done(); const n = z.ents.find(e => e.npc && e.act === p.at.k); if (n) this.npc(p, n); break; }
+      case 'sellmat': if (D.MATS[m.k] && p.mats[m.k] > 0 && this.nearAt(p, 'hesper')) { p.mats[m.k]--; p.silver += Math.max(1, D.MATS[m.k][1] / 3 | 0); done(); const n = z.ents.find(e => e.act === 'hesper'); if (n) this.npc(p, n); } break;
+      case 'forge': { if (!this.nearAt(p, 'gorm')) break; const c = m.c && C(m.c), it = c ? Object.hasOwn(c.eq, m.s) && c.eq[m.s] : item(m.i); if (!it || it.k !== 'gear') break; const u = upCost(it); if (!u) { this.say(p, 'It cannot be improved further', 'bad'); break; } if (p.silver < u.silver || Object.entries(u.mats).some(([k, n]) => p.mats[k] < n)) { this.say(p, 'You lack the silver or the materials', 'bad'); break; } p.silver -= u.silver; for (const k in u.mats) p.mats[k] -= u.mats[k]; it.up = (it.up || 0) + 1; it.v = Math.round(it.v * 1.15); this.say(p, 'Gorm hands back ' + itemName(it)); if (c) this.refit(HE(m.c)); p.ev.push(['snd', 'forge']); done(); break; }
+      case 'melt': { const it = item(m.i); if (!it || it.k !== 'gear' || !this.nearAt(p, 'gorm')) break; p.bag.splice(m.i, 1); for (const [k, n] of Object.entries(meltOf(it))) this.mat(p, k, n); p.ev.push(['snd', 'forge']); done(); break; }
+      case 'stash': { if (!this.nearAt(p, 'stash')) break; if (m.out) { if (!I(m.i) || !p.stash[m.i]) break; if (!this.stow(p, p.stash[m.i])) { this.say(p, 'Your bags are full', 'bad'); break; } p.stash.splice(m.i, 1); } else { const it = item(m.i); if (!it) break; if (p.stash.length >= 40) { this.say(p, 'The stash is full', 'bad'); break; } p.bag.splice(m.i, 1); p.stash.push(it); } done(); break; }
+      case 'attr': { const c = C(m.c); if (c && c.pts > 0 && Object.hasOwn(D.ATTR, m.a)) { c.pts--; c.at[m.a]++; this.refit(HE(m.c)); } break; }
+      case 'tal': { const c = C(m.c), b = CLASS[m.c]?.tree[m.b], t = b?.t[m.i]; if (c && t && talentState(c, m.b, t).open) { c.tal[t[0]] = (c.tal[t[0]] || 0) + 1; c.tp--; this.refit(HE(m.c)); if (t[5].sig) this.say(p, `${c.name} learns ${ABIL[t[5].sig].n}`); p.ev.push(['snd', 'page']); } break; }
+      case 'respec': { const c = C(m.c), cost = c && c.lv * 5; if (!c || z.fight || p.silver < cost) { if (c && p.silver < cost) this.say(p, `Starting over costs ${cost} silver`, 'bad'); break; } p.silver -= cost; c.tal = {}; c.tp = c.lv - 1; c.at = { mi: 0, wi: 0, vi: 0, lu: 0 }; c.pts = 3 * (c.lv - 1); this.refit(HE(m.c)); break; }
+      case 'chat': { const s = String(m.s || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 160); if (s) { this.say(null, s, 'chat', p.name); this.ev(z, 'say', h.id, s, '', ''); } break; }
+      case 'home': if (!h.down && !z.fight) { if (z.id !== 'parish') this.travel(p, h, { id: 'home', to: 'parish' }); else { for (const o of p.heroes) if (!o.down) { [o.x, o.y] = z.geo.start; o.path = []; o.tgt = o.goal = null; } } } else this.say(p, 'Not while there is fighting', 'bad'); break;
+    }
+  }
+  /* ---------- time ---------- */
+  tick(dt) {
+    this.t += dt; for (const z of [...this.zones.values()]) {
+      const crowd = z.ents.some(e => e.hero); if (!crowd) { z.idle = (z.idle || 0) + dt; continue; } z.idle = 0; z.fight = z.ents.some(e => e.team === 2 && e.hp > 0 && e.tgt);
+      for (const e of [...z.ents]) {
+        e.at += dt; for (const k of ['stun', 'slow', 'ice']) if (e[k] > 0) e[k] -= dt; if (e.hit && e.an === 2 && e.at >= e.hit.at) { const h = e.hit; e.hit = null; if (e.hp > 0) this.strike(e, h.t); }
+        if (e.team === 2 && e.hp <= 0) { e.dead += dt; continue; } if (e.pet && e.hp <= 0) { e.dead += dt; if (e.dead > 1.5) this.drop1(e); continue; }
+        if (e.hero) this.hero(e, dt); else if (e.pet) this.petMind(e, dt); else if (e.team === 2) this.foeMind(e, dt); else if (e.sim) { e.think -= dt; if (e.think <= 0) { e.think = rnd(5, 14); if (R() < .3) this.ev(z, 'say', e.id, pick(D.CHATTER), '', ''); else { const x = rnd(5, 19), y = rnd(15, 29); if (!z.geo.solid(x, y, .3)) this.go(e, x, y); } } this.anim(e, this.walk(e, dt)); }
+      }
+      const a = z.ents.filter(e => e.team && e.hp > 0 && !e.down); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const p = a[i], q = a[j], dx = q.x - p.x, dy = q.y - p.y, m = p.big || q.big ? 1.05 : p.team !== q.team || p.team === 2 ? .5 : .32; if (Math.abs(dx) > m || Math.abs(dy) > m) continue; const d = H(dx, dy) || .01; if (d < m) { const k = (m - d) * .5 * Math.min(1, dt * 10), ux = dx / d * k, uy = dy / d * k; if (!q.big && !q.f?.still && !z.geo.solid(q.x + ux, q.y + uy)) { q.x += ux; q.y += uy; } if (!p.big && !p.f?.still && !z.geo.solid(p.x - ux, p.y - uy)) { p.x -= ux; p.y -= uy; } } }
+      z.shots = z.shots.filter(s => { const dx = s.b.x - s.x, dy = s.b.y - s.y, d = H(dx, dy), v = 9 * dt; if (s.b.hp <= 0 || s.b.down || s.b.z !== z) return false; if (d < v + .15) { this.hurt(s.b, s.v, s.src); if (s.fire && s.b.hp > 0) this.ignite(s.b, s.src, s.fire); this.ev(z, 'burst', r2(s.x), r2(s.y), s.c, 6); return false; } s.x += dx / d * v; s.y += dy / d * v; s.z += (30 - s.z) * dt * 3; return true; });
+      this.marks(z, dt); z.loots = z.loots.filter(l => this.t - l.t < 600);
+      const hs = z.ents.filter(e => e.hero); z.ents = z.ents.filter(e => { if (e.team !== 2 || e.hp > 0 || e.dead < 6) return true; if (!e.big && !e.tag && !z.geo.depth && !e.f.still && !e.champ) z.pend.push([e.k, e.hx, e.hy, e.lv, this.t + 45]); return false; });
+      z.pend = z.pend.filter(r => { if (this.t < r[4] || hs.some(h => H(h.x - r[1], h.y - r[2]) < 9)) return true; this.scatter(z, r[0], 1, r[1], r[2], .5, r[3]); return false; });
+      if (z.wipe > 0 && (z.wipe -= dt) <= 0) { z.marks = []; for (const e of z.ents) if (e.team === 2) { e.tgt = null; e.back = 1; } const town = this.zone('parish'); for (const h of hs) { this.drop1(h); this.unsummon(h); h.z = town; [h.x, h.y] = town.geo.start; h.x += (h.i % 2) * .7; h.path = []; h.tgt = h.goal = null; h.down = 0; h.hp = h.mhp; h.an = 0; h.stun = 0; town.ents.push(h); h.p.dirty = true; } this.say(null, 'You wake in Harrowfen, muddy and alive', 'bad'); this.banner(town, 'You wake in Harrowfen'); }
+    }
+  }
+  /* ---------- what a player sees ---------- */
+  snap(pid) {
+    const p = this.players.get(pid), h = this.act(p), z = h.z, near = o => Math.abs(o.x - h.x) < 26 && Math.abs(o.y - h.y) < 26, W = this.w;
+    const o = { t: 's', n: r2(this.t), z: z.id, zv: z.ver, seed: z.geo.seed || 0, me: p.active, f: z.fight ? 1 : 0, q: W.q, e: z.ents.filter(near).map(e => [e.id, e.look || e.k, r2(e.x), r2(e.y), e.dir, e.an, r2(e.at), Math.ceil(e.hp), Math.round(e.mhp), (e.shield > 0 || e.rampart > 0 ? 1 : 0) | (e.burn > 0 ? 2 : 0) | (e.ice > 0 ? 4 : 0) | (e.champ ? 8 : 0) | (e.curse > 0 ? 16 : 0) | (e.down ? 32 : 0) | (e.ward > 0 ? 64 : 0) | (e.stun > 0 ? 128 : 0) | (e.pyre > 0 ? 256 : 0) | (e.tempest > 0 ? 512 : 0), e.team, e.lv || 0, e.hero || e.npc || e.sim || e.team === 2 ? e.name : 0, e.npc ? e.act : e.big ? 1 : 0, r2(e.dead || 0)]),
+      s: z.shots.filter(near).map(s => [s.id, r2(s.x), r2(s.y), Math.round(s.z), s.c, s.big ? 1 : 0]), m: z.marks.map(m => [r2(m.x), r2(m.y), m.r, r2(m.t / m.d), m.kind]), l: z.loots.filter(l => l.p === pid).map(l => { const b = l.items.reduce((a, b) => b.q > a.q ? b : a); return [l.id, r2(l.x), r2(l.y), itemName(b) + (l.items.length > 1 ? ' +' + (l.items.length - 1) : ''), b.q]; }),
+      p: [...this.players.values()].flatMap(q => q.heroes.map(o => [o.id, o.cls, o.name, Math.ceil(o.hp), Math.round(o.mhp), o.c.lv, o.down ? 1 : 0, q.id === pid ? 1 : 0, o.z.id, o.c.eq.armour ? lookOf(o.c.eq.armour.il) : 0, r2(o.x), r2(o.y)])), c: Object.fromEntries(p.heroes.map(o => [o.id, Object.fromEntries(Object.entries(o.cds).map(([k, v]) => [k, r2(v)]))])), tg: h.tgt?.id || 0, b: z.boss?.on ? [z.boss.name, z.boss.hp / z.boss.mhp, z.boss.lv] : 0, ev: p.ev };
+    p.ev = []; if (p.dirty) { p.dirty = false; o.you = { chars: p.chars, classes: p.classes, bag: p.bag, bags: p.bags, stash: p.stash, silver: p.silver, mats: p.mats, pot: p.pot, buff: Object.fromEntries(Object.entries(p.buff).map(([k, v]) => [k, Math.max(0, Math.round(v - this.t))])) }; o.w = { q: W.q, kills: W.kills, lit: W.lit, pages: W.pages, diff: W.diff, deepest: W.deepest, slain: W.slain, opened: Object.keys(W.opened).filter(k => k.startsWith(z.id + ':') && (!this.multi || k.endsWith(':' + pid))) }; } return o;
+  }
+}
+export function upCost(it) { const u = it.up || 0; if (u >= 5 || it.k !== 'gear') return null; const m = it.slot === 'armour' ? 'cloth' : it.slot === 'neck' || it.slot === 'ring' ? 'bone' : 'iron', mats = { [m]: 2 + u * 2 }; if (u >= 2) mats.ash = u - 1; if (u >= 4) mats.resin = 2; return { silver: (8 + it.il * 4) * (u + 1), mats }; }
+export function meltOf(it) { const m = it.slot === 'armour' ? 'cloth' : it.slot === 'neck' || it.slot === 'ring' ? 'bone' : 'iron', o = { [m]: 1 + (it.q > 1 ? 1 : 0) + (it.il > 7 ? 1 : 0) }; if (it.q >= 3) o.ash = it.q - 2; if (it.q === 5) o.resin = 2; return o; }
+/* saves from version 0.1 keep story, level and gear */
+export function migrate(o) {
+  const lv = clamp(o.lv || 1, 1, D.MAX_LEVEL), p = newPlayer('', [...KEYS]), il = t => [Math.max(1, Math.min(2, lv)), 4, Math.max(6, lv)][t] || 1, conv = it => { if (it.k !== 'gear') return it.i in D.JUNK ? junk(it.i) : null; const n = make(it.slot, it.cls || KEYS[0], il(it.t), clamp(it.q, 0, 4)); n.cls = it.cls; return n; };
+  for (const k of KEYS) { const c = newChar(k, lv); if (o.at?.[k]) { const a = o.at[k]; for (const x in D.ATTR) c.at[x] = a[x] | 0; c.pts = a.pts | 0; } if (o.eq?.[k]) for (const s in o.eq[k]) if (o.eq[k][s]) c.eq[s] = conv(o.eq[k][s]); p.chars[k] = c; }
+  p.bag = (o.bag || []).map(conv).filter(Boolean); p.bags = clamp(o.bags || 1, 1, 5); p.silver = o.pearls | 0; p.pot.tonic = o.tonics | 0; return { world: { q: clamp(o.q | 0, 0, 8), kills: o.kills | 0, lit: o.lit || [0, 0, 0], slain: o.won ? { boss: 1 } : {}, pages: o.won ? 1 : 0 }, player: p };
+}

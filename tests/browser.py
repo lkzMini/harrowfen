@@ -1,0 +1,53 @@
+"""Drives the real page: menu, options, windows, trading, talents, saving. Needs: pip install playwright"""
+import http.server,os,threading
+from playwright.sync_api import sync_playwright
+os.makedirs('shots',exist_ok=True)
+class Q(http.server.SimpleHTTPRequestHandler):
+  def __init__(s,*a):super().__init__(*a,directory='web')
+  def log_message(s,*a):pass
+Q.extensions_map={**Q.extensions_map,'.js':'text/javascript'}
+sv=http.server.ThreadingHTTPServer(('127.0.0.1',8124),Q);threading.Thread(target=sv.serve_forever,daemon=True).start()
+errs=[]
+with sync_playwright() as p:
+  br=p.chromium.launch(executable_path=os.environ.get('CHROME'));pg=br.new_page(viewport={'width':1280,'height':800})
+  pg.on('pageerror',lambda e:errs.append(str(e)));pg.on('response',lambda r:errs.append(f'{r.status} {r.url}')if r.status>399 and'favicon'not in r.url else 0)
+  bar=lambda:pg.evaluate("document.querySelector('#bar').offsetHeight")
+  shot=lambda n:(pg.wait_for_timeout(350),errs.append(f'bar covers the world in {n}')if bar()>230 else 0,pg.screenshot(path=f'shots/{n}.png'));J=pg.evaluate
+  pg.goto('http://127.0.0.1:8124/');pg.wait_for_function('window.__h',timeout=60000);pg.wait_for_timeout(1200);shot('01-title')
+  pg.click('text=Options');shot('02-options');pg.locator('[data-o=music]').fill('0.2');pg.locator('[data-o=quality]').select_option('low');assert J('__h.opt.light')==False;pg.locator('[data-o=quality]').select_option('high');pg.click('text=Done')
+  pg.click('text=Play alone');pg.click('text=New world >> nth=0');shot('03-party');pg.click('button:has-text("Begin")');pg.wait_for_timeout(400);pg.click('#dlg .go');pg.wait_for_timeout(1500);shot('04-village')
+  S="__h.net.sim";P=S+".players.get('me')";H=S+".act("+P+")"
+  z0=J('__h.opt.zoom');pg.mouse.move(640,300);pg.mouse.wheel(0,-300);pg.wait_for_timeout(200);assert J('__h.opt.zoom')>z0,'zoom';J("__h.setOpt('zoom',1)")
+  a=J(f'[{H}.x,{H}.y]');pg.keyboard.down('a');pg.wait_for_timeout(700);pg.keyboard.up('a');b=J(f'[{H}.x,{H}.y]');assert abs(a[0]-b[0])+abs(a[1]-b[1])>.5,'keys';pg.mouse.click(560,430,button='right');pg.wait_for_timeout(900);assert J(f'[{H}.x,{H}.y]')!=b,'right click'
+  # give the party experience and gear, then use the windows like a player
+  J("()=>{const s=__h.net.sim,p=s.players.get('me');for(const h of p.heroes)for(let i=0;i<60;i++)s.gainXp(h,400);p.silver=2000;for(const k in p.mats)p.mats[k]=30;for(const c of p.classes)p.bag.push(Object.assign({},...[{}]))&&p.bag.pop();p.dirty=true}")
+  pg.keyboard.press('k');pg.wait_for_timeout(300);
+  for i in range(8):
+    o=pg.locator('.ta.open');
+    if not o.count():break
+    o.first.click();pg.wait_for_timeout(90)
+  shot('05-talents');assert J(f'Object.keys({P}.chars.knight.tal).length')>1
+  pg.keyboard.press('c');pg.click('[data-at=vi]');pg.wait_for_timeout(200);pg.keyboard.press('b');shot('06-hero')
+  for who,act,n in[('Gorm the Smith','gorm','07-smith'),('Hesper the Ragpicker','hesper','08-materials'),('Aldous the Apothecary','aldous','09-potions'),('Marta the Pedlar','marta','10-pedlar')]:
+    J(f"()=>{{const s=__h.net.sim,h=s.act(s.players.get('me')),n=s.zone('parish').ents.find(e=>e.act==='{act}');h.x=n.x+.9;h.y=n.y+.7;h.path=[];s.cmd('me',{{t:'use',npc:n.id}})}}");pg.wait_for_selector('#shop.show');pg.wait_for_timeout(300)
+    m=J(f'{P}.silver');pg.locator('[data-buy]:not([disabled])').first.click();pg.wait_for_timeout(250);assert J(f'{P}.silver')<m,who;shot(n)
+    if act=='gorm':
+      pg.locator('#bag .sl').first.click();pg.wait_for_selector('#tip .go');shot('07b-forge');pg.click('#tip [data-do=forge]');pg.wait_for_timeout(250);assert J(f'{P}.bag[0].up')==1,'forge';k=J(f'{P}.bag.length');pg.locator('#bag .sl').first.click(button='right');pg.wait_for_timeout(200);assert J(f'{P}.bag.length')==k-1,'sell'
+    pg.keyboard.press('Escape')
+  J("()=>{const s=__h.net.sim,p=s.players.get('me'),h=s.act(p);h.x=16.4;h.y=24;h.path=[];s.cmd('me',{t:'use',use:'stash'})}");pg.wait_for_selector('#stash.show');shot('11-stash');pg.keyboard.press('Escape')
+  # fight with every ability of every class, in a crypt
+  J("()=>{const s=__h.net.sim,p=s.players.get('me');s.w.q=8;s.w.lit=[1,1,1];s.gate(s.zone('parish'));s.w.pages=4;for(const h of p.heroes){const T={knight:'k5',witch:'w15',monk:'m5',necro:'n_5'}[h.cls];h.c.tal[T]=1;s.refit(h);h.hp=h.mhp}s.dirtyAll();const h=s.act(p);s.travel(p,h,{id:'crypt',to:'crypt1'})}");pg.wait_for_timeout(1500);shot('12-crypt')
+  J("()=>{const s=__h.net.sim,p=s.players.get('me'),h=s.act(p),z=h.z;for(let i=0;i<7;i++)s.foe(z,['bones','wraith','cult','hound','drowned','bones','ghoul'][i],h.x+1.5+Math.cos(i)*1.4,h.y+Math.sin(i)*1.4,8).tgt=h}");pg.wait_for_timeout(700);pg.mouse.move(700,330)
+  for i in range(4):
+    for k in'12345':pg.keyboard.press(k);pg.wait_for_timeout(420)
+    if i==1:shot('13-fight')
+    pg.keyboard.press('Tab')
+  shot('14-fight');pg.keyboard.press('m');shot('15-cryptmap');pg.keyboard.press('m');pg.keyboard.press('j');shot('16-journal');pg.keyboard.press('Escape')
+  J("()=>{const s=__h.net.sim,p=s.players.get('me');for(const h of p.heroes)h.hp=h.mhp;s.w.q=8;s.travel(p,s.act(p),{id:'x',to:'crypt3'});for(const h of p.heroes){const g=h.z.geo.goal;h.x=g.cx+2+h.i*.4;h.y=g.cy+2;h.path=[]}}");pg.wait_for_timeout(600)
+  J("()=>{const s=__h.net.sim,z=s.zone('crypt3');z.boss.tgt=z.ents.find(e=>e.hero);z.boss.on=true;z.boss.rites=[[1,'share',99,.3],[1,'candles',99,3.9]]}");pg.wait_for_timeout(1500);shot('17-prioress')
+  J("()=>{const s=__h.net.sim,p=s.players.get('me');for(const h of p.heroes){h.hp=h.mhp;h.down=0}s.zone('crypt3').boss.on=false;s.w.q=10;s.travel(p,s.act(p),{id:'x',to:'fen'})}");pg.wait_for_timeout(1500);shot('18-fen');pg.keyboard.press('m');shot('19-fenmap');pg.keyboard.press('m')
+  J("()=>{const s=__h.net.sim,p=s.players.get('me'),z=s.zone('fen');for(const h of p.heroes){h.x=48+h.i*.6;h.y=22.5;h.path=[];h.hp=h.mhp}z.boss.rites=[];z.boss.on=true;z.boss.tgt=p.heroes[0];z.boss.rites=[[1,'spread',99,.2],[1,'raise',99,4]]}");pg.wait_for_timeout(1700);shot('20-mire')
+  fps=J("()=>new Promise(r=>{let n=0,t=performance.now();const f=()=>{if(++n<90)requestAnimationFrame(f);else r(90000/(performance.now()-t))};f()})");print('fps, software rendering',round(fps))
+  pg.keyboard.press('Escape');shot('21-pause');lv=J(f'{P}.chars.knight.lv');pg.click('text=Save and quit');pg.wait_for_timeout(500);pg.reload();pg.wait_for_function('window.__h');pg.click('text=Continue');pg.wait_for_timeout(700);assert J(f'{P}.chars.knight.lv')==lv,'save'
+  pg.set_viewport_size({'width':390,'height':780});pg.wait_for_timeout(500);shot('22-phone');pg.click('[data-m=hero]');shot('23-phone-hero')
+  assert not errs,errs;print('browser test passed')

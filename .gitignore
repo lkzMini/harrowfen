@@ -1,5 +1,9 @@
 raw/
 shots/
+world/
+/server.json
 tools/render
-tools/map.txt
+tools/map*.txt
 __pycache__/
+dist/
+build/

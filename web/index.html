@@ -1,92 +1,22 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Harrowfen</title>
-<meta name="claude:search" content="Harrowfen is an original dark medieval fantasy party RPG in the style of a late 1990s PC game, with an isometric camera and gritty pre-rendered sprites. Lead a knight, a sorcerer and a monk from a muddy village across a haunted heath, relight three watchfires and bury the Black Sexton. Start in rags, loot and buy gear that shows on your heroes, fill bags, spend attribute points and unlock abilities. Playable single-player prototype with simulated villagers.">
+<meta name="claude:search" content="Harrowfen is an original dark medieval fantasy party RPG in the style of a late 1990s PC game, with an isometric camera and gritty pre-rendered sprites. Lead up to four heroes (paladin, sorcerer, monk, necromancer) through a haunted parish, changing crypts and a drowned fen, with talents, loot, crafting, unique items, boss rites and a hard mode. Plays alone in the browser; friends can host their own dedicated server.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="fonts.css">
-<style>
-/* weathered stone and black iron, tallow-coloured text, dried-blood accent */
-:root{color-scheme:dark;--ink:#d8ccb0;--gold:#c8a458;--iron:#1a1816;--blood:#8e1c14}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#0c0d09;color:var(--ink);font:18px/1.2 Almendra,Georgia,serif;-webkit-user-select:none;user-select:none}
-button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation}
-button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.pl{background:url(art/stone.png);image-rendering:pixelated;border:3px solid #0b0a09;box-shadow:inset 0 0 0 2px #6a5a3c,inset 0 0 0 4px #171411,inset 0 0 30px #000a}
-canvas.w{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
-#h{pointer-events:none;image-rendering:auto}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">
+</head><body class="t">
 <canvas id="c" class="w" aria-label="Game world. Click to move, attack and talk."></canvas><canvas id="h" class="w" aria-hidden="true"></canvas>
-<style>
-#quest{position:fixed;left:14px;top:12px;max-width:min(300px,56vw);text-shadow:0 0 4px #000,1px 1px 1px #000,-1px -1px 1px #000}
-#quest b{display:block;color:var(--gold);font-size:20px}
-#zone{position:fixed;top:14%;width:100%;text-align:center;font:58px/1 Jacquard,serif;color:#e0cfa0;opacity:0;transition:opacity 1s;pointer-events:none;text-shadow:0 0 14px #000,2px 2px 0 #000}
-#boss{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(400px,40vw);text-align:center;padding:7px 14px 11px;display:none;font-weight:700}
-#boss b{font-size:18px}#boss i,.po i{display:block;height:10px;background:#0a0807;border:1px solid #000;margin-top:4px}#boss i i,.po i i{margin:0;border:0;height:100%;background:linear-gradient(#b8382a,#5e0f0a);width:100%}
-#mini{position:fixed;right:12px;top:12px;width:132px;height:108px;padding:7px}
-#mini canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
-#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:18px;align-items:stretch;justify-content:center;padding:12px 16px}
-.grp{display:flex;gap:8px;align-items:center}
-.po{width:70px;padding:3px;position:relative;background:var(--iron);box-shadow:0 0 0 1px #000,0 0 0 2px #4c4230}
-.po img{width:64px;height:64px;background:radial-gradient(#3a352c,#12100e);display:block;image-rendering:pixelated}
-.po.on{box-shadow:0 0 0 1px #000,0 0 0 3px var(--gold)}.po.down img{filter:grayscale(1) brightness(.35)}
-.po span{position:absolute;left:5px;top:3px;font-size:15px;font-weight:700;text-shadow:0 0 3px #000,1px 1px 0 #000}
-.ab{width:56px;height:56px;background:#100e0c;position:relative;overflow:hidden;box-shadow:0 0 0 1px #000,0 0 0 2px #5a4c34,inset 0 0 12px #000;padding:0}
-.ab:hover{box-shadow:0 0 0 1px #000,0 0 0 2px var(--gold)}
-.ab img{width:52px;height:52px;image-rendering:pixelated;display:block;margin:auto}
-.ab s{position:absolute;inset:0;background:#000000c0;transform-origin:bottom;transform:scaleY(0)}
-.ab b{position:absolute;left:4px;top:1px;font-size:15px;text-shadow:0 0 3px #000,1px 1px 0 #000}
-.ab em{position:absolute;right:4px;bottom:0;font-style:normal;font-weight:700;color:var(--gold);text-shadow:0 0 3px #000,1px 1px 0 #000}
-#log{flex:1 1 280px;max-width:480px;height:92px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:16px;line-height:1.15;padding:6px 10px;background:#0b0a09e0;box-shadow:0 0 0 1px #000,0 0 0 2px #4c4230}
-#log p{margin:1px 0}.say{color:#b8b4a8}.party{color:#9fb0a0}.sys{color:var(--gold)}.bad{color:#d05a44}.trade{color:#b89a78}
-#side{display:flex;flex-direction:column;justify-content:center;gap:6px}
-#menu{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}#menu .hot,.tabs .hot{box-shadow:0 0 0 1px #000,0 0 0 2px var(--gold)}#menu .hot{color:var(--gold)}#xp{height:7px;background:#0a0807;border:1px solid #000}#xp i{display:block;height:100%;background:linear-gradient(#b89040,#6a4c18)}.ab.lock img{filter:grayscale(1) brightness(.4)}.ab u{position:absolute;inset:auto 0 3px;text-align:center;text-decoration:none;font-size:14px;color:#b0a080}.po.pts::after{content:"+";position:absolute;right:3px;top:0;font-weight:700;font-size:22px;color:var(--gold);text-shadow:0 0 3px #000,1px 1px 0 #000}
-#menu button,.go{background:linear-gradient(#3a2a20,#1e1510);color:var(--ink);box-shadow:0 0 0 1px #000,0 0 0 2px #5a4c34}
-#menu button{height:28px;padding:0 10px;font-size:16px}
-#menu button:hover,.go:hover:not(:disabled){background:linear-gradient(#6a2018,#32100c);color:#f0e2c0}
-#pearls{color:var(--gold);white-space:nowrap;text-align:center}
-@media(max-width:900px){#log{position:fixed;left:8px;bottom:128px;width:min(320px,64vw);height:84px;background:#0b0a0999;box-shadow:none;pointer-events:none}}
-@media(max-width:640px){#bar{flex-wrap:wrap;gap:8px 10px;padding:9px 6px}.po{width:50px}.po img{width:44px;height:44px}.po i{height:7px}.ab{width:44px;height:44px}.ab img{width:42px;height:42px}#side{width:100%;padding:0 6px}#menu{grid-template-columns:repeat(6,1fr)}#menu button{padding:0}#menu button{height:40px}#log{bottom:178px}#mini{width:98px;height:84px}#boss{top:104px;width:72vw}#zone{font-size:44px}}
-.dlg{position:fixed;inset:0;display:none;place-items:center;background:#000000a0;padding:12px;z-index:3}
-.dlg.show{display:grid}
-.dlg>div{width:min(540px,100%);max-height:92vh;overflow:auto;padding:22px 26px}
-.dlg h2{margin:0 0 8px;font:34px/1 Jacquard,serif;color:var(--gold)}
-.dlg p{margin:0 0 14px;font-size:19px;line-height:1.35;text-shadow:0 0 3px #000}
-.go{display:block;width:100%;min-height:44px;margin-top:9px;font-size:19px;padding:4px 12px}
-.go:disabled{opacity:.45;cursor:default}
-#map>div{width:min(980px,100%)}#map canvas{width:100%;display:block}
-#title{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9vh 16px 6vh;text-align:center;background:linear-gradient(#050504b0,#05050400 45%,#05050400 65%,#050504d0)}
-#title h1{margin:0;font:clamp(76px,17vw,190px)/.8 Jacquard,serif;color:#d8c69a;text-shadow:0 0 40px #000,3px 3px 0 #000,0 0 6px #000}
-#title h1+p{margin:22px 0 0;font-size:22px;text-shadow:0 0 6px #000,1px 1px 0 #000}
-#title .st{width:min(290px,100%)}#title small{font-size:16px;display:block;margin-top:14px;color:#a89c84}
-body.t .hud{visibility:hidden}
-</style>
-<div id="quest" class="hud" aria-live="polite"><b></b><span></span></div>
-<div id="boss" class="hud pl"><b></b><i><i></i></i></div>
-<div id="zone" class="hud"></div>
-<button id="mini" class="hud pl" aria-label="Open map"><canvas width="100" height="100"></canvas></button>
-<div id="bar" class="hud pl"><div class="grp" id="pos"></div><div class="grp" id="abs"></div><div id="log"></div><div id="side"><div id="pearls"></div><div id="xp"><i></i></div><div id="menu"><button data-m="hero">Hero</button><button data-m="bag">Bags</button><button data-m="map">Map</button><button data-m="log">Log</button><button data-m="snd">Sound</button><button data-m="help">Help</button></div></div></div>
-<style>
-.win{position:fixed;display:none;z-index:2;padding:16px 18px;top:12px;max-height:calc(100vh - 142px);overflow:auto}.win.show{display:block}
-#hero{left:12px;width:372px}#bag{right:12px;width:292px}#shop{right:316px;width:330px}
-.win h2{margin:0;font:30px/1 Jacquard,serif;color:var(--gold)}.win h3{margin:12px 0 5px;font-size:16px;font-weight:700;color:#b0a080}.win .sub{margin:3px 0 8px;color:#b0a488;font-size:16px}.win .hint{margin:10px 0 0;color:#b0a488;font-size:16px}
-.win .cl{position:absolute;right:12px;top:12px;width:32px;height:32px;background:linear-gradient(#5a1c14,#2c0e0a);box-shadow:0 0 0 1px #000,0 0 0 2px #5a4c34;font-size:18px}
-.tabs{display:flex;gap:6px;margin:0 40px 10px 0}.tabs button{flex:1;height:32px;background:#171310;box-shadow:0 0 0 1px #000,0 0 0 2px #3c3428;font-size:16px;padding:0 4px;white-space:nowrap}.tabs .on{background:linear-gradient(#4a3422,#281a10);color:var(--gold);box-shadow:0 0 0 1px #000,0 0 0 2px var(--gold)}
-.doll{display:grid;grid-template-columns:62px 1fr 62px;gap:8px;align-items:center;background:#0b0a09b0;padding:10px;box-shadow:0 0 0 1px #000}.doll>div{display:grid;gap:6px}.doll small{display:block;text-align:center;font-size:14px;color:#a09478}.doll canvas{width:100%;image-rendering:pixelated;background:radial-gradient(#3a3226,#0b0a09 72%)}
-.sl{width:56px;height:56px;padding:0;background:#100e0c;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #3c3428,inset 0 0 10px #000;display:grid;place-items:center;margin:auto}.sl img{width:50px;height:50px;image-rendering:pixelated;pointer-events:none}.sl:hover{background:#241d15}.sl.low img{filter:sepia(1) hue-rotate(-50deg) saturate(3) brightness(.6)}
-.sl.q2{box-shadow:0 0 0 1px #000,inset 0 0 0 2px #6d8a40}.sl.q3{box-shadow:0 0 0 1px #000,inset 0 0 0 2px #5580a8}.sl.q4{box-shadow:0 0 0 1px #000,inset 0 0 0 2px #c07a30}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.grid .sl{width:100%}
-.nums{display:grid;grid-template-columns:138px 1fr;gap:16px;margin-top:10px;font-size:16px}.nums p{margin:0 0 4px;color:#b0a488}.nums p b{color:var(--gold)}.nums div>div{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:25px}.nums .at button{width:24px;height:22px;background:linear-gradient(#6a4a1c,#32220c);box-shadow:0 0 0 1px #000,0 0 0 2px #5a4c34;line-height:1}.nums .at button:disabled{opacity:.25;cursor:default}.nums .at b{margin-left:auto}
-.row{display:grid;grid-template-columns:44px 1fr auto;gap:9px;align-items:center;padding:4px 0;border-bottom:1px solid #0008;font-size:17px;line-height:1.1}.row img{width:44px;height:44px;background:#100e0c;image-rendering:pixelated}.row small{display:block;color:#a09478;font-size:15px}.row .go{width:auto;min-height:36px;margin:2px;font-size:16px;white-space:nowrap}
-#ghost{position:fixed;left:0;top:0;width:52px;height:52px;display:none;z-index:6;pointer-events:none;image-rendering:pixelated}.sl{touch-action:manipulation}#tip{position:fixed;display:none;z-index:5;width:236px;padding:12px 14px;background:#0d0b09f5;border:1px solid #000;box-shadow:0 0 0 1px #6a5a3c,0 6px 20px #000;font-size:16px;line-height:1.2}#tip p{margin:3px 0}#tip b{font-size:18px}#tip .dim{color:#a09478}#tip .up{color:#8fae5a}#tip .no{color:#d8604a}#tip .q0{color:#8f887a}#tip .q2{color:#8fae5a}#tip .q3{color:#6f9cc4}#tip .q4{color:#d08a3c}#tip .go{font-size:17px;min-height:38px}
-@media(max-width:1010px){#shop{right:auto;left:12px;z-index:3}}
-@media(max-width:760px){.win{left:6px!important;right:6px!important;width:auto!important;max-height:calc(100vh - 200px)}#shop{max-height:40vh}#shop.show~#bag{top:calc(40vh + 18px);max-height:calc(60vh - 210px)}.grid{grid-template-columns:repeat(5,1fr)}}
-</style>
-<div id="hero" class="win hud pl" role="region" aria-label="Hero sheet"><button class="cl" data-x aria-label="Close">x</button><div class="tabs"></div><h2></h2><p class="sub"></p><div class="doll"><div class="l"></div><canvas width="112" height="112"></canvas><div class="r"></div></div><div class="nums"><div class="at"></div><div class="st"></div></div></div>
+<div id="quest" class="hud" aria-live="polite"><b></b><span></span><div id="buffs"></div></div>
+<div id="boss" class="hud pl"><b></b><i><i></i></i></div><div id="zone" class="hud"></div><div id="rite" class="hud" aria-live="assertive"></div>
+<button id="mini" class="hud pl" aria-label="Open map"><canvas width="100" height="100"></canvas></button><div id="zoom" class="hud"><button id="zout" aria-label="Zoom out">-</button><button id="zin" aria-label="Zoom in">+</button></div>
+<div id="bar" class="hud pl"><div class="grp" id="pos"></div><div class="grp" id="abs"></div><div id="say"><div id="log"></div><input id="chat" maxlength="160" placeholder="Enter to talk" aria-label="Chat" autocomplete="off"></div><div id="side"><div id="pearls"></div><div id="xp"><i></i></div><div id="menu"><button data-m="hero">Hero</button><button data-m="bag">Bags</button><button data-m="journal">Journal</button><button data-m="map">Map</button><button data-m="menu">Menu</button></div></div></div>
+<div id="hero" class="win hud pl" role="region" aria-label="Hero sheet"><button class="cl" data-x aria-label="Close">x</button><div class="tabs"></div><h2></h2><p class="sub"></p><div class="sub2"><button data-tab="gear">Gear and attributes</button><button data-tab="tal">Talents</button></div><div class="gear"><div class="doll"><div class="l"></div><canvas width="112" height="112"></canvas><div class="r"></div></div><div class="nums"><div class="at"></div><div class="st"></div></div></div><div class="tal"></div></div>
+<div id="journal" class="win hud pl" role="region" aria-label="Journal"><button class="cl" data-x aria-label="Close">x</button><h2>Journal</h2><div class="in"></div></div>
 <div id="shop" class="win hud pl" role="region" aria-label="Shop"><button class="cl" data-x aria-label="Close">x</button><h2></h2><p class="sub"></p><div class="in"></div></div>
-<div id="bag" class="win hud pl" role="region" aria-label="Bags"><button class="cl" data-x aria-label="Close">x</button><h2>Bags</h2><p class="sub"></p><div class="in"></div><p class="hint"></p></div>
+<div id="stash" class="win hud pl" role="region" aria-label="Stash"><button class="cl" data-x aria-label="Close">x</button><h2>Stash</h2><p class="sub"></p><div class="in"></div></div>
+<div id="bag" class="win hud pl" role="region" aria-label="Bags"><button class="cl" data-x aria-label="Close">x</button><h2>Bags</h2><p class="sub"></p><div class="in"></div><div class="mats"></div><div class="two sellall"><button class="go" data-sell="0">Sell battered</button><button class="go" data-sell="1">Sell common</button></div><p class="hint"></p></div>
 <div id="tip"></div><img id="ghost" alt="" draggable="false">
-<div id="dlg" class="dlg"><div class="pl" role="dialog" aria-modal="true"><h2></h2><p></p><div></div></div></div>
-<div id="map" class="dlg"><div class="pl"><h2>The Parish of Harrowfen</h2><canvas width="1100" height="560"></canvas><button class="go">Close map</button></div></div>
-<div id="title"><div><h1>Harrowfen</h1><p>Eleven graves stand open. None were dug from above.</p></div><div class="st"><button class="go" id="start" disabled>Loading…</button><button class="go" id="fresh" hidden>Start over</button><small>Version 0.1. One parish, one boss</small></div></div>
-<script src="game.js"></script>
+<div id="dlg" class="dlg"><div class="pl" role="dialog" aria-modal="true"><h2></h2><p></p><div class="o"></div></div></div>
+<div id="map" class="dlg"><div class="pl"><h2></h2><canvas width="1100" height="560"></canvas><button class="go">Close map</button></div></div>
+<div id="menuS"></div><div id="load">Loading</div>
+<script type="module" src="js/main.js"></script>
 </body></html>

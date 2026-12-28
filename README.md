@@ -8,44 +8,77 @@ World, characters, art and story are original.
 
 ![The village of Harrowfen](docs/village.png)
 
-## Version 0.1
+![A fight in the crypt](docs/crypt.png)
 
-- One parish: a village, a haunted heath and a burial yard with a boss
-- Three heroes; you lead one and the others fight on their own
-- Gear in six slots and five grades, with armour and weapons that show on the heroes
-- Bags, loot, two shops, attribute points, and abilities learned by level
-- Progress saved in the browser
+**Play now: https://lkzmini.github.io/harrowfen/**
 
-## Play locally
+## What is in 0.5
 
-The game is static files with no build step. It needs a web server because it loads its map with `fetch`:
+- Four classes, three talent branches each: Paladin, Sorcerer, Barrow Monk and Necromancer
+- Alone you lead one to four heroes; with friends, one class each and up to four players
+- A village with traders and a smith, a haunted heath, a drowned fen, and a crypt whose floors change on every visit
+- Three great foes whose rites need the whole party, a hard mode, and an endless descent after the story
+- Loot in six grades with fourteen unique items, crafting, attributes and talents
+- Volume, graphics, pixel size, zoom and interface options
 
-    python3 -m http.server 8000 --directory web
+## Host a game
 
-Then open http://localhost:8000.
+There are no central servers. One person hosts a world, the others enter with a browser.
+
+1. Download the server for your system from [Releases](https://github.com/lkzMini/harrowfen/releases) and unpack it.
+2. Run `start-server.bat` (Windows) or `./start-server.sh` (Linux, Raspberry Pi). It prints the addresses to share.
+3. Friends open that address, pick a name and a free class.
+
+At home, the printed network address is enough. From the internet, open TCP port 7777 on your router, or share a VPN. Set a password if strangers could reach it. Traffic is plain HTTP, so use a password you use nowhere else, or put an HTTPS proxy in front.
+
+Settings go on the command line or in a `server.json` beside the program:
+
+    { "name": "Our parish", "password": "tallow", "slots": 4, "difficulty": "grim", "companions": true }
+
+| Setting | Meaning |
+| --- | --- |
+| `name`, `motd` | Shown on the entry screen |
+| `password` | Needed to enter |
+| `port`, `slots` | 7777 and 4 unless changed |
+| `difficulty` | `normal` or `grim`, chosen when the world is created |
+| `companions` | Fills the empty classes with companions played by the game |
+| `data` | Folder of the world, `world` unless changed |
+
+Type `help` while it runs to list, message or remove players. Heroes stay on the server and belong to the browser that made them.
+
+From source, with Node 18 or newer: `npm start`. With Docker:
+
+    docker build -t harrowfen . && docker run -d -p 7777:7777 -v harrowfen:/world harrowfen
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Left click, WASD, arrows | Move; click a foe, person, loot sack or watchfire to use it |
-| Right click | Attack, loot, talk; inspect a companion; equip or sell an item |
-| 1 2 3, 4 | Abilities, tonic |
-| Tab | Switch hero |
-| C, B, M, L | Hero sheet, bags, map, log |
+| Left click, WASD, arrows | Move; click a foe, person, chest or sack to use it |
+| Right click | Attack, loot, talk; equip, sell or store an item |
+| 1 to 5 | Abilities |
+| Q, E, R | Tonic and elixirs |
+| Tab | Next hero, alone |
+| C, K, B, J, M | Hero sheet, talents, bags, journal, map |
+| Wheel, + and - | Zoom |
+| Enter, H, Esc | Chat, return to the village, menu |
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `web/` | The game: `index.html`, `game.js`, map data and art |
-| `tools/` | Map generator and the C ray marcher that renders all sprites. `tools/build.sh` rebuilds everything |
-| `tests/` | A bot that plays the whole story in a real browser |
+| `web/js/data.js` | Classes, talents, items, foes and story: most changes start here |
+| `web/js/sim.js`, `world.js` | The rules and the maps. No page code, so the server runs them too |
+| `web/js/render.js`, `ui.js`, `main.js` | Drawing, windows, menus |
+| `server/server.mjs` | Dedicated server, no dependencies |
+| `tools/` | Map generators and the C ray marcher behind every sprite. `tools/build.sh` rebuilds them |
+| `tests/` | Bots that play the story, a server with four players, and a real browser |
 
 ## Test
 
+    npm test
     pip install playwright && playwright install chromium
-    python3 tests/playthrough.py
+    python3 tests/browser.py && python3 tests/friends.py
 
 ## Fonts
 
