@@ -2,7 +2,6 @@ name: Test and deploy
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
@@ -35,13 +34,23 @@ jobs:
         with: { path: web }
       - id: pages
         uses: actions/deploy-pages@v4
+  # a new version number in package.json becomes a release with server packages
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: sh tools/package.sh
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Harrowfen $GITHUB_REF_NAME" --notes-file docs/release.md
+      - id: v
+        run: |
+          v=v$(node -p "require('./package.json').version")
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "$v" >/dev/null 2>&1; then echo "new=no" >> "$GITHUB_OUTPUT"; else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.new == 'yes'
+        run: |
+          sh tools/package.sh
+          tar xzf dist/harrowfen-server-linux-x64.tar.gz -C /tmp
+          (timeout 5 /tmp/harrowfen-server-linux-x64/start-server.sh --data /tmp/w || true) | grep "Play on this computer"
+          gh release create "${{ steps.v.outputs.tag }}" dist/* --target "$GITHUB_SHA" --title "Harrowfen ${{ steps.v.outputs.tag }}" --notes-file docs/release.md
