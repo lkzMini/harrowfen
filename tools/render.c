@@ -100,7 +100,7 @@ static void robe(S*s,V c,float h,float r1,float r2,float am,float n,float ph,int
 static void pri(S*s,V c,V a,int mat,int col){push(s);tr(s,c.x,c.y,c.z);np(s,PRI,mat,col,0,v(0,0,a.z/2),len(a))->a=a;pop(s);}
 /* ---- people ---- */
 typedef struct{int kind,cl,cl2,leg,skin,hair,at,wt;}H;
-enum{KNIGHT,WITCH,MONK,MAN,WOMAN,GUARD,GHOUL,BONES,CULT,SEXTON,RAT,NECRO,IMP,GOLEM,WRAITH,PRIOR,MIRE,HOUND};
+enum{KNIGHT,WITCH,MONK,MAN,WOMAN,GUARD,GHOUL,BONES,CULT,SEXTON,RAT,NECRO,IMP,GOLEM,WRAITH,PRIOR,MIRE,HOUND,BLOAT};
 enum{AI,AW,AA,AD,AT};
 static void face(S*s,H h,int beard){ /* z up, x forward, centre of skull */
  ell(s,v(0,0,.02f),v(.098f,.082f,.108f),SKIN,h.skin,0);ell(s,v(.03f,0,-.055f),v(.066f,.056f,.068f),SKIN,h.skin,.03f);
@@ -109,7 +109,7 @@ static void face(S*s,H h,int beard){ /* z up, x forward, centre of skull */
  cap(s,v(.088f,-.022f,-.055f),v(.088f,.022f,-.055f),.007f,.007f,SKIN,0x5a3028,0);
  if(beard){ell(s,v(.052f,0,-.095f),v(.068f,.066f,.062f),BARK,h.hair,.006f);for(int i=0;i<9;i++){float q=(i-4)/4.f;cap(s,v(.062f-.045f*q*q,.066f*q,-.05f+.03f*q*q),v(.07f-.05f*q*q,.045f*q,-.135f+.04f*q*q),.026f,.014f,BARK,h.hair,.008f);}for(int i=-1;i<=1;i+=2)cap(s,v(.1f,.008f*i,-.036f),v(.084f,.04f*i,-.058f),.009f,.006f,BARK,h.hair,0);}}
 static void body(S*s,H h,int an,float t){
- float w=t*6.2832f,sw=0,bob=0,lean=.03f,aR=.12f,aL=.1f,eR=.5f,eL=.4f,sR=.13f,sL=.13f,tw=0;int hk=h.kind,k=hk;if(hk==KNIGHT&&h.at<2)k=h.at?GUARD:MAN;if(hk==NECRO)k=WITCH;if(hk==IMP||hk==GOLEM||hk==MIRE)k=GHOUL;if(hk==WRAITH||hk==PRIOR)k=CULT;int lea=hk==KNIGHT&&h.at==1,mel=hk==KNIGHT||hk==NECRO||k==KNIGHT||k==BONES||k==GHOUL||k==SEXTON||k==GUARD;int robed=k==WITCH||k==MONK||k==CULT||k==WOMAN;
+ float w=t*6.2832f,sw=0,bob=0,lean=.03f,aR=.12f,aL=.1f,eR=.5f,eL=.4f,sR=.13f,sL=.13f,tw=0;int hk=h.kind,k=hk;if(hk==KNIGHT&&h.at<2)k=h.at?GUARD:MAN;if(hk==NECRO)k=WITCH;if(hk==IMP||hk==GOLEM||hk==MIRE||hk==BLOAT)k=GHOUL;if(hk==WRAITH||hk==PRIOR)k=CULT;int lea=hk==KNIGHT&&h.at==1,mel=hk==KNIGHT||hk==NECRO||k==KNIGHT||k==BONES||k==GHOUL||k==SEXTON||k==GUARD;int robed=k==WITCH||k==MONK||k==CULT||k==WOMAN;
  if(an==AI){bob=.008f*sinf(w);aR+=.03f*sinf(w);aL-=.03f*sinf(w);}
  if(an==AW){sw=.52f*sinf(w);bob=.022f*fabsf(cosf(w));lean=.09f;aR=-.42f*sinf(w)+.1f;aL=.42f*sinf(w)+.1f;tw=.11f*sinf(w);}
  if(an==AA||an==AT){float q=t<.4f?t/.4f:cl(1-(t-.4f)/.18f,-.2f,1);if(mel){aR=.35f+2.35f*q;eR=.25f+.5f*q;tw=.45f*q-.2f;lean=.24f*(1-q);sw=.22f;if(an==AT){aL=aR;eL=eR;tw=0;}}else{float u=t<.45f?t/.45f:1-(t-.45f)/.55f;aR=.2f+1.3f*u;aL=.2f+1.1f*u;eR=eL=.2f;lean=.08f*u;}}
@@ -131,7 +131,7 @@ static void body(S*s,H h,int an,float t){
  if(k==MAN||k==GUARD)robe(s,v(0,0,-.09f),.14f,.175f,.14f,.07f,8,0,h.cl);
  /* torso */
  if(k==BONES){cap(s,v(0,0,0),v(-.02f,0,.5f),.032f,.03f,BONE,h.skin,0);ell(s,v(0,0,0),v(.07f,.11f,.055f),BONE,h.skin,0);for(int i=0;i<5;i++){push(s);tr(s,.02f,0,.2f+.062f*i);ro(s,'y',.25f);tor(s,v(0,0,0),.105f+.012f*(i<3?i:4-i),.015f,BONE,h.skin);s->p[s->n-1].m.r1=mul(s->p[s->n-1].m.r1,.8f);pop(s);}cap(s,v(0,-.17f,.48f),v(0,.17f,.48f),.025f,.025f,BONE,h.skin,0);box(s,v(.03f,-.09f,.3f),v(.09f,.012f,.19f),.012f,CLOTH,h.cl);robe(s,v(0,0,-.1f),.13f,.13f,.1f,.25f,5,1,h.cl);}
- else{int tm=k==KNIGHT?CLOTH:k==GHOUL?SKIN:CLOTH;float g=k==GHOUL?.85f:k==SEXTON?1.25f:1;
+ else{int tm=k==KNIGHT?CLOTH:k==GHOUL?SKIN:CLOTH;float g=hk==BLOAT?1.75f:k==GHOUL?.85f:k==SEXTON?1.25f:1;
   ell(s,v(0,0,.08f),v(.115f*g,.135f*g,.16f),tm,h.cl,0);ell(s,v(.005f,0,.33f),v(.125f*g,.175f*g,.2f),tm,h.cl,.07f);cap(s,v(-.01f,-.12f*g,.46f),v(-.01f,.12f*g,.46f),.07f*g,.07f*g,tm,k==KNIGHT?0x5a5a5c:h.cl,.05f);
   if(k!=GHOUL){push(s);tr(s,0,0,.05f);tor(s,v(0,0,0),.128f*g,.022f,LEATHER,0x33241a);pop(s);ell(s,v(.14f*g,0,.05f),v(.015f,.03f,.028f),METAL,0x8a7a50,0);}
   if(k==GHOUL){for(int i=0;i<5;i++)cap(s,v(.02f,-.12f,.22f+.05f*i),v(.105f,0,.2f+.05f*i),.012f,.012f,BONE,0x9a927c,.02f);for(int i=0;i<5;i++)ell(s,v(-.1f,0,.08f+.09f*i),v(.03f,.022f,.03f),BONE,0x9a927c,.02f);robe(s,v(0,0,-.08f),.13f,.14f,.11f,.25f,5,2,h.cl2);}}
@@ -337,6 +337,7 @@ static void more(){S*s;
  s=nw(&G0);for(int i=0;i<9;i++){float a=i*.698f;ell(s,v(.36f*cosf(a),.36f*sinf(a),.05f),v(.12f,.11f,.09f),STONE,0x5e5b54,0);}for(int i=0;i<5;i++){float a=i*1.256f;cap(s,v(.24f*cosf(a),.24f*sinf(a),.05f),v(-.05f*cosf(a),-.05f*sinf(a),.24f),.05f,.04f,BARK,0x2a1e16,0);}single("campfire",s,90,70,40,40,0,1);
  s=nw(&G0);ro(s,'z',1.2f);pri(s,v(0,0,0),v(1.1f,.95f,1.35f),CLOTH,0x6a5c42);box(s,v(1.1f,0,.4f),v(.03f,.22f,.4f),.01f,CLOTH,0x0c0a08);for(int i=-1;i<=1;i+=2)cap(s,v(1.12f*i,0,0),v(1.12f*i,0,1.5f),.04f,.035f,BARK,0x3c2c20,0);single("tent",s,190,160,90,108,0,1);
  s=nw(&G0);cyl(s,v(0,0,.35f),.35f,.12f,.09f,STONE,0x55524c);cyl(s,v(0,0,.78f),.1f,.12f,.3f,METAL,0x4a4642);for(int i=0;i<9;i++)ell(s,v(.18f*cosf(i*.7f),.18f*sinf(i*.7f),.88f),v(.08f,.08f,.05f),i%3?STONE:GLOW,i%3?0x1c1614:0xff6a1a,0);single("brazier",s,80,90,36,64,0,1);
+ for(int o=0;o<2;o++){s=nw(&G0);ro(s,'z',.3f);box(s,v(0,0,.1f),v(.34f,.34f,.1f),.02f,STONE,0x55524c);box(s,v(0,0,.42f),v(.22f,.22f,.26f),.03f,STONE,0x68645c);push(s);tr(s,0,0,.72f);ro(s,'y',-.35f);box(s,v(0,0,0),v(.27f,.27f,.045f),.02f,STONE,0x77726a);if(!o){cyl(s,v(0,0,.06f),.17f,.18f,.035f,GLOW,0xb01c14);cyl(s,v(0,0,.09f),.1f,.1f,.03f,STONE,0x6a100c);for(int i=0;i<4;i++)ell(s,v(.16f*cosf(i*1.7f),.16f*sinf(i*1.7f),.05f),v(.06f,.05f,.03f),STONE,0x8a1610,0);}else for(int i=0;i<5;i++)ell(s,v(.16f*cosf(i*1.3f),.16f*sinf(i*1.3f),.06f),v(.05f,.04f,.025f),STONE,0x4a1410,0);pop(s);single(o?"sealstoneO":"sealstone",s,80,90,40,66,0,1);}
  s=nw(&G0);box(s,v(0,0,.4f),v(.45f,.3f,.4f),.02f,WOOD,0x4c3826);box(s,v(0,0,.84f),v(.5f,.34f,.04f),.01f,WOOD,0x5c442c);for(int i=0;i<6;i++){cyl(s,v(-.38f+.15f*i,.05f*(i%3-1),.97f),.09f,.05f,.04f,GLASS,(int[]){0x7a1a18,0x3a5a34,0x6a5a20,0x34425a}[i%4]);}ell(s,v(.2f,-.15f,.95f),v(.07f,.06f,.07f),BONE,0xb0a488,0);single("bench",s,110,100,50,66,0,1);
  PX=56;
  #undef IC
@@ -393,4 +394,5 @@ int main(int n,char**a){L=nrm(v(-.15f,.55f,1.0f));char*w=n>1?a[1]:"all";int all=
  if(all||!strcmp(w,"ground"))ground("map.txt","ground",0);
  if(all||!strcmp(w,"fen"))ground("map_fen.txt","groundfen",1);
  if(all||!strcmp(w,"crypt"))ground("map_crypt.txt","groundcrypt",2);
- if(!strcmp(w,"more"))more();}
+ if(!strcmp(w,"more"))more();
+ if(!strcmp(w,"more6")){sheet("rime",(H){CULT,0x46606c,0x74888f,0x3a4850,0x8aa0a8,0},1.0f,112,88);sheet("ash",(H){CULT,0x48180e,0x241a18,0x1a1210,0x3a2a24,0},1.0f,112,88);sheet("spit",(H){GHOUL,0x424c26,0x242a1a,0x424c26,0x4e5a2c,0},.92f,112,88);sheet("bloat",(H){BLOAT,0x50403c,0x2e2422,0x46382f,0x5e4a44,0},1.02f,112,88);sheet("charger",(H){BONES,0x5a1c16,0,0x8a7c68,0x988a74,0},1.24f,112,88);}}

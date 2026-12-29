@@ -2,7 +2,7 @@
 
 A dark medieval party RPG for the browser, made to look like a PC game from 1997: isometric camera, pre-rendered sprites, low resolution, heavy stone interface.
 
-Eleven graves stand open in the parish of Harrowfen, and none were dug from above. Lead a knight, a sorcerer and a monk from rags to plate, relight the watchfires and bury the Black Sexton.
+Eleven graves stand open in the parish of Harrowfen, and none were dug from above. Lead a knight, a sorcerer and a cleric from rags to plate, relight the watchfires and bury the Black Sexton.
 
 World, characters, art and story are original.
 
@@ -12,13 +12,16 @@ World, characters, art and story are original.
 
 **Play now: https://lkzmini.github.io/harrowfen/**
 
-## What is in 0.5
+## What is in 0.6
 
-- Four classes, three talent branches each: Paladin, Sorcerer, Barrow Monk and Necromancer
+- Four classes, three talent branches each: Paladin, Sorcerer, Cleric and Necromancer
 - Alone you lead one to four heroes; with friends, one class each and up to four players
-- A village with traders and a smith, a haunted heath, a drowned fen, and a crypt whose floors change on every visit
+- Mana, tonics with a pause, and no healing in a fight unless somebody provides it
+- Foes that freeze, burn, poison, charge, explode and outrun you. Some shots can be dodged, some cannot
+- Difficulty that follows the size of the party, from one hero to four
+- A village with traders and a smith, a haunted heath, a drowned fen, and a crypt whose large floors change on every visit, with traps, ambushes and wax seals to break
 - Three great foes whose rites need the whole party, a hard mode, and an endless descent after the story
-- Loot in six grades with fourteen unique items, crafting, attributes and talents
+- Loot in six grades, marks that only the great dead leave, fourteen unique items, crafting, attributes and talents
 - Volume, graphics, pixel size, zoom and interface options
 
 ## Host a game
@@ -56,12 +59,12 @@ From source, with Node 18 or newer: `npm start`. With Docker:
 | --- | --- |
 | Left click, WASD, arrows | Move; click a foe, person, chest or sack to use it |
 | Right click | Attack, loot, talk; equip, sell or store an item |
-| 1 to 5 | Abilities |
+| 1 to 5 | Abilities. A cleric heals the friend under the pointer, or the portrait |
 | Q, E, R | Tonic and elixirs |
 | Tab | Next hero, alone |
 | C, K, B, J, M | Hero sheet, talents, bags, journal, map |
 | Wheel, + and - | Zoom |
-| Enter, H, Esc | Chat, return to the village, menu |
+| Enter, H, Esc | Chat, open a portal home, menu |
 
 ## Layout
 
@@ -72,7 +75,7 @@ From source, with Node 18 or newer: `npm start`. With Docker:
 | `web/js/render.js`, `ui.js`, `main.js` | Drawing, windows, menus |
 | `server/server.mjs` | Dedicated server, no dependencies |
 | `tools/` | Map generators and the C ray marcher behind every sprite. `tools/build.sh` rebuilds them |
-| `tests/` | Bots that play the story, a server with four players, and a real browser |
+| `tests/` | A check for every rule, bots that play the story and one that runs in circles, a server with four players, and a real browser |
 
 ## Test
 

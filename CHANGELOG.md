@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0
+
+Difficulty, after the first players reached floor 30 alone in an hour.
+
+**Fighting**
+- Abilities cost mana. It returns slowly in a fight, faster with the new Spirit attribute, and with every weapon blow.
+- Nobody regains health in a fight. Life drain and regeneration are gone from talents and items; health talents became mana talents. Spent points come back once.
+- Red Tonics heal 45% over 3 seconds, need 14 seconds between sips, and you carry six at most.
+- Area spells hit four foes in full and thin out over larger crowds. Marrow Curse arrives at level 4 and reaches five foes.
+- Health and damage of foes follow the number of heroes, and a lone hero no longer gets half-dead enemies. Foes above your level take less and hit harder.
+- Foes three levels under you give a third of their experience, five levels under none.
+
+**Foes**
+- New: Rime Mourner (freezes), Ash Cantor (burns), Bile Ghoul (poison that never misses), Bloated Dead (bursts), Barrow Knight (charges).
+- Hounds, mourners and the bloated outrun you. Slower dead lose patience and break into a run.
+- Most enemy shots now fly straight and can be dodged.
+- The great dead leap at anyone who keeps away, fire fans of bolts, and grow angrier as time passes.
+
+**Classes**
+- The Barrow Monk is now the Cleric. Blood Chalice burns an enemy or heals the friend you point at. Heals have a reach. Last Rites only raises the dead, after a slow prayer that moving breaks.
+- Chain Haul holds the anger of every foe it drags, until the paladin runs away.
+- Companions dodge at walking speed, and cold slows them too.
+
+**World**
+- Crypt floors are about twice as large, with patrols, ambushes, spikes, fire jets and poison vents. Break the wax seals to open the stairs.
+- H opens a portal home where you stand. It waits in the village, takes you back to the same floor, and closes.
+- Traders sell plain gear a little behind your level. The great dead drop gear with a mark of their own.
+
 ## 0.5.0
 
 - The rules now run apart from the page, so the same game works alone or on a server.

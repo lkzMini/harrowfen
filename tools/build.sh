@@ -11,5 +11,6 @@ gcc -O3 -march=native -ffast-math -fopenmp render.c -o render -lm
 ./render all
 ./render gear
 ./render more
+./render more6
 python3 pack.py
 python3 stone.py

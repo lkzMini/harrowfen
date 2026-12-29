@@ -3,6 +3,9 @@
 export const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const H = Math.hypot;
 
+/* a trap is quiet, then shows itself (warn), then strikes */
+export const trapState = (q, t) => { const p = (t + q.ph) % q.per, on = q.k === 'vent' ? 1.6 : .55, warn = .8; return p > q.per - on ? 2 : p > q.per - on - warn ? 1 : 0; };
+
 export class Geo {
   constructor(id, W, HH, g, props, uses) {
     Object.assign(this, { id, W, H: HH, g, props, uses });
@@ -57,16 +60,16 @@ export function buildZone(id, maps, seed = 1) {
     for (const p of props) if (p[0] === 'chest') { p[4] = 'chest' + c; uses.push({ id: 'chest' + c++, t: 'chest', x: p[1], y: p[2], label: 'Chest' }); }
     const z = new Geo(id, m.W, m.H, m.g, props, uses); z.name = 'The Sunken Fen'; z.start = [5.6, 22.6]; z.from = { parish: [5.6, 22.6] }; z.light = .9; return z;
   }
-  const depth = +id.slice(5), R = rng(seed * 7919 + depth * 104729), W = 44, HH = 44, g = Array.from({ length: HH }, () => Array(W).fill('0')), rooms = [];
+  const depth = +id.slice(5), R = rng(seed * 7919 + depth * 104729), W = 60, HH = 60, g = Array.from({ length: HH }, () => Array(W).fill('0')), rooms = [];
   const boss = depth === 3 || (depth > 3 && depth % 5 === 0), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
-  for (let t = 0; t < 300 && rooms.length < (boss ? 6 : 9); t++) { const last = boss && !rooms.length, w = last ? 13 : ri(5, 9), h = last ? 13 : ri(5, 9), x = ri(2, W - w - 3), y = ri(2, HH - h - 3); if (rooms.some(r => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2)) continue; rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) }); }
+  for (let t = 0; t < 900 && rooms.length < (boss ? 9 : 14); t++) { const last = boss && !rooms.length, w = last ? 15 : ri(6, 11), h = last ? 15 : ri(6, 11), x = ri(2, W - w - 3), y = ri(2, HH - h - 3); if (rooms.some(r => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2)) continue; rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) }); }
   const dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < HH - 1) g[y][x] = '5'; };
   for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) dig(x, y);
   /* boss hall first, then join every room to its nearest joined neighbour, plus one loop */
   const joined = [rooms[0]], rest = rooms.slice(1), order = [rooms[0]];
   const link = (a, b) => { const turn = R() < .5; for (let k = 0; k < 2; k++) { const y1 = turn ? a.cy : b.cy, x1 = turn ? b.cx : a.cx; for (let x = Math.min(a.cx, b.cx); x <= Math.max(a.cx, b.cx) + 1; x++) dig(x, y1 + k); for (let y = Math.min(a.cy, b.cy); y <= Math.max(a.cy, b.cy) + 1; y++) dig(x1 + k, y); } };
   while (rest.length) { let bi = 0, bj = 0, bd = 1e9; rest.forEach((r, i) => joined.forEach((q, j) => { if (boss && q === rooms[0] && joined.length > 1) return; const d = H(r.cx - q.cx, r.cy - q.cy); if (d < bd) { bd = d; bi = i; bj = j; } })); link(joined[bj], rest[bi]); order.push(rest[bi]); joined.push(rest.splice(bi, 1)[0]); }
-  if (!boss && rooms.length > 4) link(rooms[1], rooms[rooms.length - 1]);
+  if (!boss && rooms.length > 4) link(rooms[1], rooms[rooms.length - 1]); if (rooms.length > 8) link(rooms[2], rooms[rooms.length - 3]);
   const goal = rooms[0]; let start = rooms[1], sd = 0; for (const r of rooms.slice(1)) { const d = H(r.cx - goal.cx, r.cy - goal.cy); if (d > sd) { sd = d; start = r; } }
   const rows = g.map(r => r.join('')), at = (x, y) => rows[y]?.[x] || '0', props = [], uses = [];
   for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) { if (at(x, y) !== '0') continue; let near = false; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (at(x + i, y + j) !== '0') near = true; if (!near) continue; const front = at(x, y + 1) !== '0' || at(x + 1, y) !== '0' || at(x + 1, y + 1) !== '0', behind = at(x, y - 1) !== '0' || at(x - 1, y) !== '0' || at(x - 1, y - 1) !== '0'; props.push([behind ? 'wallow' : front && at(x, y + 1) !== '0' && R() < .1 ? 'wallb' : 'wall', x + .5, y + .5, 0]); }
@@ -79,13 +82,20 @@ export function buildZone(id, maps, seed = 1) {
     if (r.w > 6 && r.h > 6 && R() < .5) for (const [a, b] of [[x0 + .8, y0 + .8], [x1 - .8, y0 + .8], [x0 + .8, y1 - .8], [x1 - .8, y1 - .8]]) put('pillar', a, b, .5);
     else if (R() < .75) for (let k = 0, n = ri(1, 3); k < n; k++) put('coffin', r.x + 1.4 + k * 1.9, r.y + 1.2, .5);
     if (R() < .5) put('candles', r.x + 1.1 + R() * (r.w - 2.2), r.y + r.h - 1.1, 0); if (R() < .4) put('barrel', r.x + r.w - .7, r.y + r.h - .8, .32);
-    if (chests.length < 2 + (depth > 3) && i > 1 && R() < .55) { const c = 'chest' + chests.length; chests.push(c); props.push(['chest', r.cx + .5, r.cy + .5, .4, c]); uses.push({ id: c, t: 'chest', x: r.cx + .5, y: r.cy + .5, label: 'Chest' }); }
+    if (chests.length < 3 && i > 1 && R() < .55) { const c = 'chest' + chests.length; chests.push(c); props.push(['chest', r.cx + .5, r.cy + .5, .4, c]); uses.push({ id: c, t: 'chest', x: r.cx + .5, y: r.cy + .5, label: 'Chest' }); }
   });
+  /* wax seals hold the way down: they sit in the rooms farthest from the stairs up */
+  const far = rooms.filter(r => r !== start && r !== goal).sort((a, b) => H(b.cx - start.cx, b.cy - start.cy) - H(a.cx - start.cx, a.cy - start.cy)), seals = [];
+  for (const r of [far[0], far[far.length >> 1], far[2]]) if (r && !seals.includes(r) && seals.length < (boss ? 2 : 3)) { const i = seals.length; seals.push(r); r.seal = i; props.push(['sealstone', r.x + r.w - 1.6, r.y + 1.6, .4, 'seal' + i]); uses.push({ id: 'seal' + i, t: 'seal', i, x: r.x + r.w - 1.6, y: r.y + 1.6, label: 'Wax seal' }); }
+  /* traps tick on the world's clock, so everyone sees the same ones: k, x, y, radius, period, phase */
+  const traps = [], safe = (x, y) => H(x - start.cx, y - start.cy) > 5 && !uses.some(u => H(u.x - x, u.y - y) < 1.4) && !props.some(p => p[3] && H(p[1] - x, p[2] - y) < p[3] + .5), inRoom = (x, y) => rooms.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  for (let t = 0, n = 0; t < 900 && n < 7 + Math.min(9, depth * 2); t++) { const x = ri(1, W - 2), y = ri(1, HH - 2); if (at(x, y) === '0' || inRoom(x, y) || traps.some(q => H(q.x - x - .5, q.y - y - .5) < 3) || !safe(x + .5, y + .5)) continue; traps.push({ k: 'spikes', x: x + .5, y: y + .5, r: .75, per: 3.2, ph: R() * 3.2 }); n++; }
+  for (const r of rooms) { if (r === start || (boss && r === goal) || R() < .45) continue; const k = depth > 1 && R() < .5 ? 'vent' : 'jet'; for (let i = 0, n = ri(2, 4); i < n; i++) { const x = r.x + 1.3 + R() * (r.w - 2.6), y = r.y + 1.3 + R() * (r.h - 2.6); if (safe(x, y) && !traps.some(q => H(q.x - x, q.y - y) < 2)) traps.push({ k, x, y, r: k === 'jet' ? .95 : 1.35, per: k === 'jet' ? 4.2 : 6, ph: i * 1.1 }); } }
   /* stairs keep their distance from corridors by standing in the room's middle */
   props.push(['stairs', start.cx + .5, start.cy + .5, .5]); uses.push({ id: 'up', t: 'exit', to: depth === 1 ? 'parish' : 'crypt' + (depth - 1), x: start.cx + .5, y: start.cy + .5, label: depth === 1 ? 'Up to the burial yard' : 'Up' });
   uses.push({ id: 'down', t: 'exit', to: 'crypt' + (depth + 1), x: goal.cx + .5, y: goal.cy + .5, label: 'Down to floor ' + (depth + 1), boss }); props.push(['stairs', goal.cx + .5, goal.cy + .5, boss ? 0 : .5, boss ? 'down' : undefined]);
   /* furniture may never seal a room: if anything is out of reach, clear the furniture */
   const first = new Geo(id, W, HH, rows, props, uses), sx = start.cx + .5, sy = start.cy + 1.7, shut = uses.some(u => { const e = first.path(sx, sy, u.x, u.y).at(-1) || [sx, sy]; return H(e[0] - u.x, e[1] - u.y) > 1.7; });
   const kept = shut ? props.filter(p => !['pillar', 'coffin', 'barrel'].includes(p[0])) : props;
-  const z = shut ? new Geo(id, W, HH, rows, kept, uses) : first; z.name = depth <= 3 ? ['', 'The Upper Crypt', 'The Ossuary', "The Prioress's Hall"][depth] : 'The Deep Tithe'; z.depth = depth; z.seed = seed; z.boss = boss; z.rooms = rooms; z.goal = goal; z.room0 = start; z.start = [start.cx + .5, start.cy + 1.7]; z.from = {}; z.back = [goal.cx + .5, goal.cy + 1.9]; z.light = .62; return z;
+  const z = shut ? new Geo(id, W, HH, rows, kept, uses) : first; z.name = depth <= 3 ? ['', 'The Upper Crypt', 'The Ossuary', "The Prioress's Hall"][depth] : 'The Deep Tithe'; z.depth = depth; z.seed = seed; z.boss = boss; z.rooms = rooms; z.seals = seals.length; z.traps = traps; z.goal = goal; z.room0 = start; z.start = [start.cx + .5, start.cy + 1.7]; z.from = {}; z.back = [goal.cx + .5, goal.cy + 1.9]; z.light = .62; return z;
 }
