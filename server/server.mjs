@@ -14,11 +14,11 @@ const cfg = { name: String(set('name', 'A Harrowfen parish')).slice(0, 40), pass
 const saveFile = path.join(cfg.data, 'world.json'); fs.mkdirSync(cfg.data, { recursive: true }); let disk = { world: { diff: cfg.difficulty }, people: {} };
 const read = f => { try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); return d?.world && d.people ? d : null; } catch { return null; } };
 if (fs.existsSync(saveFile)) { const d = read(saveFile) || read(saveFile + '.old'); if (!d) { console.error(`${saveFile} is damaged and so is its copy. Move it away to start a new world.`); process.exit(1); } disk = d; }
-const maps = { parish: JSON.parse(fs.readFileSync(path.join(web, 'map.json'))), fen: JSON.parse(fs.readFileSync(path.join(web, 'fen.json'))) }, sim = new Sim(maps, { save: disk.world, diff: cfg.difficulty, multi: true, companions: cfg.companions });
+const maps = { parish: JSON.parse(fs.readFileSync(path.join(web, 'map.json'))), fen: JSON.parse(fs.readFileSync(path.join(web, 'fen.json'))), priory: JSON.parse(fs.readFileSync(path.join(web, 'priory.json'))) }, sim = new Sim(maps, { save: disk.world, diff: cfg.difficulty, multi: true, companions: cfg.companions });
 function save() { for (const c of clients) if (c.pid) keep(c, sim.keep(sim.players.get(c.pid))); disk.world = sim.save(); const t = saveFile + '.new'; try { fs.writeFileSync(t, JSON.stringify(disk)); if (fs.existsSync(saveFile)) fs.copyFileSync(saveFile, saveFile + '.old'); fs.renameSync(t, saveFile); } catch (e) { console.error('The world could not be saved: ' + e.message); } }
 const keep = (c, d) => { const p = disk.people[c.key] = disk.people[c.key] || { classes: {} }; p.name = c.name; p.classes[c.cls] = d; };
 /* ---------- web pages ---------- */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp' };
 const clients = new Set(), playing = () => [...clients].filter(c => c.pid);
 const server = http.createServer((q, r) => {
   let p; try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { r.writeHead(400).end(); return; } if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; } const head = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' };

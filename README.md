@@ -12,17 +12,39 @@ World, characters, art and story are original.
 
 **Play now: https://lkzmini.github.io/harrowfen/**
 
-## What is in 0.6
+## What is in 0.7
 
 - Four classes, three talent branches each: Paladin, Sorcerer, Cleric and Necromancer
 - Alone you lead one to four heroes; with friends, one class each and up to four players
 - Mana, tonics with a pause, and no healing in a fight unless somebody provides it
 - Foes that freeze, burn, poison, charge, explode and outrun you. Some shots can be dodged, some cannot
 - Difficulty that follows the size of the party, from one hero to four
+- Three chapters. Each has a story in the open and five floors under it: too hard above, go back below
+- Red ground kills in one blow, unless you trained and dressed for it
+- Gear that wears out with every death, and smiths who mend it
 - A village with traders and a smith, a haunted heath, a drowned fen, and a crypt whose large floors change on every visit, with traps, ambushes and wax seals to break
 - Three great foes whose rites need the whole party, a hard mode, and an endless descent after the story
 - Loot in six grades, marks that only the great dead leave, fourteen unique items, crafting, attributes and talents
+- As many saved worlds as you like, with copies to file
 - Volume, graphics, pixel size, zoom and interface options
+
+## The road
+
+| Chapter | Story, level | Floors, level | Opens |
+| --- | --- | --- | --- |
+| I | Harrowfen heath, 1 to 5 | The Tithe Crypt, 1 to 5: 5 to 9 | From the start; the crypt after the Black Sexton |
+| II | The Candle Priory, 9 to 11 | The Candle Vaults, 6 to 10: 10 to 14 | After the Black Sexton; the vaults after the Prioress |
+| III | The Sunken Fen, 14 to 16 | The Drowned Halls, 11 to 15: 15 to 19 | With the key from floor 10; the halls after Father Mire |
+| After | | The Deep Tithe, 16 and down | After Father Mire |
+
+Stories drop weapons, pendants and rings. Armour, gloves and boots only come from the floors.
+
+| | Normal | Grim |
+| --- | --- | --- |
+| Red ground | Kills. A paladin with defensive talents, rare gear and the boss's level survives one | Kills anyone without a shield up, lands sooner, strikes twice |
+| The dead | As written | More, faster, much tougher, and worse with every chapter |
+| Tonics | 6, every 14 seconds | 3, every 20 seconds, and healing is weaker |
+| A death | Costs a fifth of your gear's condition | Costs a third, and a wipe costs silver |
 
 ## Host a game
 

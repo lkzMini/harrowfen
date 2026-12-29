@@ -258,7 +258,8 @@ static void icons(){S*s;PX=56;
  s=nw(&G0);for(int i=-1;i<=1;i++){float h=i?.02f:.12f;cap(s,v(0,.19f*i,-.34f),v(0,.19f*i,h),.075f,.065f,BONE,0xc8b890,0);ell(s,v(0,.19f*i,h+.15f),v(.04f,.04f,.09f),GLOW,0xffa840,0);}IC("b2");
  s=nw(&G0);ell(s,v(0,0,.08f),v(.25f,.25f,.25f),BONE,0xb0a488,0);box(s,v(.06f,0,-.17f),v(.12f,.11f,.1f),.03f,BONE,0xb0a488);for(int i=-1;i<=1;i+=2)ell(s,v(.21f,.1f*i,.03f),v(.07f,.07f,.07f),CLOTH,0x060504,0);ell(s,v(.24f,0,-.08f),v(.03f,.03f,.045f),CLOTH,0x060504,0);for(int i=-1;i<=1;i++)cap(s,v(.2f,.05f*i,-.17f),v(.2f,.05f*i,-.26f),.01f,.01f,CLOTH,0x060504,0);IC("b3");
  s=nw(&G0);ell(s,v(0,0,-.12f),v(.23f,.23f,.23f),GLASS,0x8a1414,0);cyl(s,v(0,0,.14f),.1f,.08f,.08f,GLASS,0x7a7a70);cyl(s,v(0,0,.29f),.06f,.08f,.07f,BARK,0x6a4a2c);tor(s,v(0,0,.07f),.085f,.03f,LEATHER,0x4a3424);IC("tonic");PX=45.2548f;}
-static void ground(const char*mapf,const char*out,int fen){int W,HH;FILE*f=fopen(mapf,"r");fscanf(f,"%d %d",&W,&HH);static int g[64][64];for(int y=0;y<HH;y++)for(int x=0;x<W;x++)fscanf(f,"%d",&g[y][x]);fclose(f);
+static float CX=52,CY=16;
+static void ground(const char*mapf,const char*out,int fen){int W,HH;FILE*f=fopen(mapf,"r");fscanf(f,"%d %d",&W,&HH);static int g[96][96];for(int y=0;y<HH;y++)for(int x=0;x<W;x++)fscanf(f,"%d",&g[y][x]);fclose(f);
  #define G(x,y) (((x)<0||(y)<0||(x)>=W||(y)>=HH)?0:g[y][x])
  int w=(W+HH)*32,h=(W+HH)*16;unsigned char*b=malloc(w*h*4);
  #pragma omp parallel for schedule(dynamic,8)
@@ -276,8 +277,8 @@ static void ground(const char*mapf,const char*out,int fen){int W,HH;FILE*f=fopen
    else{float sc=best==3?3.3f:1.05f;float X=x*sc,Y=y*sc;int ix=floorf(X),iy=floorf(Y);float d1=9,d2=9;int id=0;V dv=v(0,0,0);
     if(best==3){for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){float jx=ix+i+.5f+.6f*(hs(ix+i,iy+j,1)-.5f),jy=iy+j+.5f+.6f*(hs(ix+i,iy+j,2)-.5f);float d=hypotf(X-jx,Y-jy);if(d<d1){d2=d1;d1=d;id=(ix+i)*77+iy+j;dv=v(X-jx,Y-jy,0);}else if(d<d2)d2=d;}
      float ed=d2-d1,rc=hs(id,5,5);c=mixv(hex(0x4a4742),hex(0x857d70),rc);V n=nrm(v(dv.x*1.3f,dv.y*1.3f,1));df=(.25f+1.1f*fmaxf(dot(n,L),0))*(.55f+.9f*fbm(x*9,y*9,2));float mud=fbm(x*1.3f,y*1.3f,12);if(ed<.13f||mud>.66f){c=mixv(hex(0x2a2118),hex(0x4a3c2c),fbm(x*6,y*6,1));df=.8f;}}
-    else{int r=iy;float ox=(r&1)*.5f;float u=X*.75f+ox,q=Y;int iu=floorf(u);float a=u-iu,b=q-r,e=fminf(fminf(a,1-a)*1.33f,fminf(b,1-b))+.03f*(ns(x*7,y*7,1)-.5f),rc=hs(iu,r,5);c=mixv(hex(0x3c3b3a),hex(0x6a6660),rc);SH(.05f*fbm(X*4,Y*4,1))df*=.55f+.9f*fbm(x*5,y*5,2);if(fabsf(fbm(x*2.2f+rc*9,y*2.2f,3)-.5f)<.011f)df*=.4f;if(e<.045f){c=hex(0x1e1d16);df=.8f;}else if(e<.09f)df*=1.2f;if(fbm(x*1.5f,y*1.5f,21)>.63f)c=mixv(c,hex(0x36401f),.65f);float R=hypotf(x-(fen==1?50:52),y-(fen==1?21:16));if(fen<2&&(fabsf(R-3.2f)<.09f||fabsf(R-2.7f)<.04f)){c=hex(0x201c18);df*=.7f;}}}
-   if(fen){float lu=(c.x+c.y+c.z)/3;c=mixv(c,v(lu*.82f,lu*1.08f,lu*.92f),.45f);c=mul(c,.92f);}df*=.7f+.6f*fbm(x*.45f,y*.35f,11);acc=add(acc,mul(c,df));}
+    else{int r=iy;float ox=(r&1)*.5f;float u=X*.75f+ox,q=Y;int iu=floorf(u);float a=u-iu,b=q-r,e=fminf(fminf(a,1-a)*1.33f,fminf(b,1-b))+.03f*(ns(x*7,y*7,1)-.5f),rc=hs(iu,r,5);c=mixv(hex(0x3c3b3a),hex(0x6a6660),rc);SH(.05f*fbm(X*4,Y*4,1))df*=.55f+.9f*fbm(x*5,y*5,2);if(fabsf(fbm(x*2.2f+rc*9,y*2.2f,3)-.5f)<.011f)df*=.4f;if(e<.045f){c=hex(0x1e1d16);df=.8f;}else if(e<.09f)df*=1.2f;if(fbm(x*1.5f,y*1.5f,21)>.63f)c=mixv(c,hex(0x36401f),.65f);float R=hypotf(x-CX,y-CY);if(fen!=2&&(fabsf(R-3.2f)<.09f||fabsf(R-2.7f)<.04f)){c=hex(0x201c18);df*=.7f;}}}
+   if(fen==3){float lu=(c.x+c.y+c.z)/3;c=mixv(c,v(lu*.98f,lu*.96f,lu*1.06f),.62f);c=mul(c,.9f);}else if(fen){float lu=(c.x+c.y+c.z)/3;c=mixv(c,v(lu*.82f,lu*1.08f,lu*.92f),.45f);c=mul(c,.92f);}df*=.7f+.6f*fbm(x*.45f,y*.35f,11);acc=add(acc,mul(c,df));}
   unsigned char*q=b+(py*w+px)*4;float*fa=&acc.x;for(int k=0;k<3;k++)q[k]=cl(powf(fa[k]/4*1.05f,1/2.2f)*255,0,255);q[3]=255;}
  wr(out,b,w,h);free(b);}
 
@@ -391,8 +392,30 @@ int main(int n,char**a){L=nrm(v(-.15f,.55f,1.0f));char*w=n>1?a[1]:"all";int all=
   for(int i=0;i<3;i++)for(int t=0;t<3;t++){for(int q=0;q<3;q++){H g={i==0?KNIGHT:i==1?WITCH:MONK,c1[i][t],c2[i][t],rest[i][0],rest[i][1],rest[i][2],t,q};char nm[40];sprintf(nm,"%s%d%d",N[i],t,q);sheet(nm,g,1.04f,112,88);
     if(!q){NS=3;PX=205;S*s=nw(&G0);tr(s,0,0,-1.47f);ro(s,'z',i==1?-.4f:.4f);body(s,g,AI,0);sprintf(nm,"face_%s%d",N[i],t);single(nm,s,80,80,40,40,1,0);PX=45.2548f;NS=2;}}}
   H rt={RAT,0x4a3e32,0,0,0x9a6a5a,0};sheet("rat",rt,1.15f,112,88);NS=3;gicons();}
- if(all||!strcmp(w,"ground"))ground("map.txt","ground",0);
- if(all||!strcmp(w,"fen"))ground("map_fen.txt","groundfen",1);
+ if(all||!strcmp(w,"ground")){CX=83;CY=26;ground("map.txt","ground",0);}
+ if(all||!strcmp(w,"fen")){CX=50;CY=21;ground("map_fen.txt","groundfen",1);}
+ if(all||!strcmp(w,"priory")){CX=32;CY=12;ground("map_priory.txt","groundpriory",3);}
  if(all||!strcmp(w,"crypt"))ground("map_crypt.txt","groundcrypt",2);
  if(!strcmp(w,"more"))more();
+ if(!strcmp(w,"more7")){
+  sheet("warden",(H){SEXTON,0x2c3440,0,0x1e2228,0x5a6468,0},2.0f,224,176);sheet("tallow",(H){PRIOR,0x6a2a1c,0x2a1410,0x3a2018,0x9a8a78,0},1.9f,224,176);sheet("bell",(H){MIRE,0x2c444a,0x1a2a30,0x2c444a,0x4a6a70,0},2.15f,224,176);
+  sheet("child",(H){MAN,0x5a6040,0x6a4a30,0x3a3228,0xb08c70,0x6a4a2c},.7f,112,88);sheet("girl",(H){WOMAN,0x6a3a34,0xa08c6c,0x33281c,0xb89478,0x4a3020},.7f,112,88);
+  sheet("farmer",(H){MAN,0x6e6244,0x9a8248,0x4a3c28,0x9a7452,0x5a4028},1.06f,112,88);sheet("lady",(H){WOMAN,0x2e3c4a,0x8a7438,0x33281c,0xb89478,0x2a1c14},1.05f,112,88);
+  sheet("digger",(H){MAN,0x33302c,0x1e1c1a,0x26221e,0x8a7058,0x1a1614},1.08f,112,88);sheet("elder",(H){MONK,0x5a5a58,0x7a7870,0x33302c,0xa88c74,0xb0aca0,0,0},.96f,112,88);
+  sheet("priest",(H){MONK,0x201e20,0xb8b0a0,0x1a1614,0xb08c6c,0x6a6458,1,0},1.05f,112,88);sheet("watch",(H){KNIGHT,0x5a2620,0x9a8a58,0x3a3430,0xa08068,0x2a1c12,1,1},1.05f,112,88);
+  sheet("nun",(H){WOMAN,0x2a2a30,0xc0b8a8,0x201c1c,0xb89c88,0x201c1c},1.03f,112,88);sheet("cook",(H){MAN,0x8a7a60,0xb0a48c,0x4a3c2c,0xb08460,0x3a2418},1.12f,112,88);
+  sheet("dog",(H){HOUND,0x6a4c30,0,0,0x7a5a44,0},1.15f,112,84);
+  NS=3;S*s;
+  /* chapel: stone nave and a square tower */
+  s=nw(&G0);{float X=1.9f,Y=1.15f,Z=1.9f;box(s,v(0,0,.15f),v(X+.08f,Y+.08f,.15f),.02f,STONE,0x55524c);box(s,v(0,0,Z/2),v(X,Y,Z/2),.01f,BRICK,0x66635b);pri(s,v(0,0,Z-.05f),v(X,Y,1.45f),BRICK,0x66635b);
+   push(s);tr(s,0,0,Z-.2f);for(int i=-1;i<=1;i+=2){push(s);tr(s,0,.72f*i,.8f);ro(s,'x',-.92f*i);box(s,v(0,0,0),v(X+.15f,1.2f,.055f),.02f,ROOF,0x3c3e46);pop(s);}pop(s);
+   push(s);tr(s,-X-.35f,0,0);box(s,v(0,0,2.1f),v(.8f,.8f,2.1f),.02f,BRICK,0x605d56);box(s,v(0,0,4.2f),v(.88f,.88f,.09f),.02f,STONE,0x4c4a44);pri(s,v(0,0,4.25f),v(.9f,.9f,1.5f),ROOF,0x3c3e46);cap(s,v(0,0,5.6f),v(0,0,6.3f),.035f,.03f,METAL,0x3c3a38,0);cap(s,v(0,-.2f,6.05f),v(0,.2f,6.05f),.03f,.03f,METAL,0x3c3a38,0);for(int i=0;i<2;i++){push(s);if(i)ro(s,'z',1.5708f);box(s,v(.81f,0,3.4f),v(.02f,.2f,.36f),.01f,CLOTH,0x060505);pop(s);}pop(s);
+   for(int i=-1;i<=1;i++){box(s,v(-.2f+.85f*i,Y+.02f,1.15f),v(.16f,.03f,.42f),.01f,GLOW,0x9a5a20);cap(s,v(-.2f+.85f*i,Y+.06f,.75f),v(-.2f+.85f*i,Y+.06f,1.6f),.02f,.02f,METAL,0x2a2826,0);cyl(s,v(-.62f+.85f*i,Y+.12f,.75f),.75f,.12f,.08f,STONE,0x55524c);}
+   box(s,v(X+.03f,0,.75f),v(.03f,.38f,.75f),.01f,WOOD,0x3a281b);box(s,v(X+.02f,0,1.62f),v(.05f,.5f,.1f),.01f,STONE,0x77736a);ell(s,v(X+.03f,0,2.3f),v(.03f,.26f,.26f),GLOW,0xa06424,0);box(s,v(X+.4f,0,.06f),v(.4f,.55f,.06f),.02f,STONE,0x66625a);}single("chapel",s,430,440,230,310,0,1);
+  s=nw(&G0);ell(s,v(0,0,.3f),v(.75f,.7f,.75f),THATCH,0x7a6638,0);cap(s,v(0,0,.8f),v(0,0,1.25f),.25f,.06f,THATCH,0x7a6638,.1f);cap(s,v(.6f,.45f,0),v(.35f,.2f,1.2f),.025f,.025f,WOOD,0x4a3424,0);single("hay",s,110,110,50,72,0,1);
+  for(int q=0;q<2;q++){s=nw(&G0);if(q)ro(s,'z',1.5708f);for(int i=-1;i<=1;i++)cap(s,v(.62f*i,0,0),v(.62f*i,0,.62f),.045f,.035f,BARK,0x4a3626,0);for(int k=0;k<2;k++)cap(s,v(-.75f,.02f,.26f+.24f*k),v(.75f,.02f,.28f+.22f*k),.03f,.03f,WOOD,0x54402a,0);single(q?"fenceB":"fenceA",s,90,80,42,54,0,1);}
+  s=nw(&G0);srand(8);for(int j=-1;j<=1;j++){box(s,v(0,.5f*j,.03f),v(.95f,.14f,.05f),.04f,BARK,0x33271c);for(int i=0;i<6;i++){float x=-.8f+.32f*i;for(int k=0;k<5;k++){float a=k*1.257f+i;cap(s,v(x,.5f*j,.06f),v(x+.12f*cosf(a),.5f*j+.12f*sinf(a),.17f),.045f,.02f,LEAF,k%2?0x4a5a30:0x5a6a38,0);}ell(s,v(x,.5f*j,.13f),v(.07f,.07f,.06f),LEAF,0x6a7a48,0);}}single("crops",s,130,90,62,50,0,1);
+  s=nw(&G0);ro(s,'z',.25f);box(s,v(0,0,.5f),v(.65f,.3f,.035f),.01f,WOOD,0x5c442c);for(int i=0;i<4;i++)beam(s,v(i&1?.55f:-.55f,i&2?.2f:-.2f,0),v(i&1?.55f:-.55f,i&2?.2f:-.2f,.47f));for(int i=-1;i<=1;i+=2){box(s,v(0,.58f*i,.28f),v(.6f,.11f,.03f),.01f,WOOD,0x4c3826);for(int k=-1;k<=1;k+=2)beam(s,v(.45f*k,.58f*i,0),v(.45f*k,.58f*i,.26f));}for(int i=0;i<3;i++)cyl(s,v(-.35f+.33f*i,.08f*(i%2?1:-1),.6f),.07f,.05f,.045f,WOOD,0x7a5a38);ell(s,v(.1f,.02f,.57f),v(.12f,.09f,.05f),THATCH,0x8a6a3c,0);single("table",s,110,90,50,56,0,1);
+  s=nw(&G0);for(int i=-1;i<=1;i+=2)cap(s,v(0,.42f*i,0),v(0,.42f*i,1.45f),.045f,.04f,BARK,0x3c2c20,0);box(s,v(0,0,.95f),v(.03f,.45f,.33f),.01f,WOOD,0x5c442c);push(s);tr(s,0,0,1.42f);ro(s,'z',1.5708f);pri(s,v(0,0,0),v(.6f,.2f,.2f),ROOF,0x3a2c20);pop(s);box(s,v(.04f,-.2f,1.02f),v(.005f,.13f,.17f),0,CLOTH,0xb0a07a);box(s,v(.04f,.14f,.96f),v(.005f,.15f,.2f),0,CLOTH,0xa09068);box(s,v(.05f,.16f,1.06f),v(.004f,.1f,.02f),0,CLOTH,0x4a2018);single("board",s,90,110,42,82,0,1);
+ }
  if(!strcmp(w,"more6")){sheet("rime",(H){CULT,0x46606c,0x74888f,0x3a4850,0x8aa0a8,0},1.0f,112,88);sheet("ash",(H){CULT,0x48180e,0x241a18,0x1a1210,0x3a2a24,0},1.0f,112,88);sheet("spit",(H){GHOUL,0x424c26,0x242a1a,0x424c26,0x4e5a2c,0},.92f,112,88);sheet("bloat",(H){BLOAT,0x50403c,0x2e2422,0x46382f,0x5e4a44,0},1.02f,112,88);sheet("charger",(H){BONES,0x5a1c16,0,0x8a7c68,0x988a74,0},1.24f,112,88);}}

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0
+
+**The road**
+- The story has three chapters, and each one has five floors of its own under it. If a chapter is too hard, repeat the floors before it: a crypt door offers every floor you have reached.
+- New region: the Candle Priory, with three lamps to put out and a hall. The road to the fen needs a key from floor 10.
+- New floor guards: the Lychwarden, Mother Tallow and the Drowned Bell. New rites: lines across the floor, and a rain of marks.
+- Stories drop only weapons, pendants and rings. Armour, gloves and boots come from the floors. Traders no longer sell body armour.
+- The journal and the notice board show the whole road, Captain Ysolde says whether you are ready, and Bram the Carter drives you there.
+
+**Danger**
+- Red ground is deadly to every class. Defensive talents, rare gear and a level close to the boss let you survive one: level 10 against level 10, not against level 15. Amber ground only hurts.
+- Every class has a talent against red marks, and rare or better gear helps a little.
+- The paladin's shield stops a quarter of every blow, so he can hold what others cannot.
+- Grim is a nightmare now: see the table in the README.
+- Every death wears your gear. A hammer on the portrait and a bar on the item warn you; broken gear does nothing until a smith mends it.
+- Companions find a way around pillars when they dodge, and nobody walks back into marked ground.
+
+**Harrowfen**
+- The village is about three times larger, with a square, a market, a smithy, an inn, a chapel and a farm. The camera sees further.
+- Twenty-four people with their own looks, places and opinions, and two dogs.
+
+**Saves**
+- As many worlds as you like, with names. Copy one to a file and load it anywhere.
+- Worlds from 0.6 continue where their road goes on.
+
 ## 0.6.0
 
 Difficulty, after the first players reached floor 30 alone in an hour.

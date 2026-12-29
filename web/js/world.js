@@ -49,19 +49,25 @@ export class Geo {
 /* uses: things a hero can walk to and use. t: exit, fire, chest, stash, npc handled by the rules */
 export function buildZone(id, maps, seed = 1) {
   if (id === 'parish') {
-    const m = maps.parish, props = m.props.map(p => [...p]); let b = 0; const uses = [];
+    const m = maps.parish, props = m.props.map(p => [...p]), A = m.at; let b = 0; const uses = [];
     for (const p of props) if (p[0] === 'beacon') { p[4] = b; uses.push({ id: 'fire' + b, t: 'fire', i: b++, x: p[1], y: p[2] }); }
-    props.push(['mausoleum', 52.2, 12.1, 1.15], ['signpost', 3.6, 24.4, .25], ['bench', 9.6, 19.1, .5], ['chest', 17.2, 23.9, .4]);
-    uses.push({ id: 'crypt', t: 'exit', to: 'crypt1', x: 52.2, y: 13.9, label: 'The crypt' }, { id: 'west', t: 'exit', to: 'fen', x: 1.6, y: 22.5, label: 'West road: the Sunken Fen' }, { id: 'stash', t: 'stash', x: 17.2, y: 23.9, label: 'Stash' });
-    const z = new Geo(id, m.W, m.H, m.g, props, uses); z.name = 'Harrowfen'; z.start = [10.6, 24.6]; z.from = { crypt1: [52.2, 14.6], fen: [3, 22.5] }; z.light = 1; return z;
+    props.push(['mausoleum', A.crypt[0], A.crypt[1] - 1.8, 1.15], ['signpost', A.west[0] + 2, A.west[1] + 1.6, .25], ['signpost', A.north[0] + 2.2, A.north[1] + 3, .25], ['chest', ...A.stash, .4]);
+    uses.push({ id: 'crypt', t: 'exit', to: 'crypt1', x: A.crypt[0], y: A.crypt[1], label: 'The Tithe Crypt' }, { id: 'west', t: 'exit', to: 'fen', x: A.west[0], y: A.west[1], label: 'West road: the Sunken Fen' }, { id: 'north', t: 'exit', to: 'priory', x: A.north[0], y: A.north[1], label: 'North road: the Candle Priory' }, { id: 'stash', t: 'stash', x: A.stash[0], y: A.stash[1], label: 'Stash' }, { id: 'board', t: 'board', x: 21.2, y: 29.8, label: 'Notice board' });
+    const z = new Geo(id, m.W, m.H, m.g, props, uses); z.at = A; z.name = 'Harrowfen'; z.start = A.start; z.from = { crypt1: [A.crypt[0], A.crypt[1] + .8], fen: [A.west[0] + 1.8, A.west[1]], priory: [A.north[0], A.north[1] + 1.8] }; return z;
+  }
+  if (id === 'priory') {
+    const m = maps.priory, props = m.props.map(p => [...p]), A = m.at, uses = A.lamps.map(([x, y], i) => ({ id: 'lamp' + i, t: 'lamp', i, x, y, label: 'Burning lamp' }));
+    for (const p of props) { const i = A.lamps.findIndex(l => l[0] === p[1] && l[1] === p[2]); if (p[0] === 'brazier' && i >= 0) p[4] = 'lamp' + i; }
+    uses.push({ id: 'south', t: 'exit', to: 'parish', x: A.south[0], y: A.south[1], label: 'Back to Harrowfen' }, { id: 'crypt', t: 'exit', to: 'crypt6', x: A.crypt[0], y: A.crypt[1], label: 'The Candle Vaults' });
+    const z = new Geo(id, m.W, m.H, m.g, props, uses); z.at = A; z.name = 'The Candle Priory'; z.start = A.start; z.from = { parish: A.start, crypt6: [A.crypt[0], A.crypt[1] + .8] }; return z;
   }
   if (id === 'fen') {
-    const m = maps.fen, props = m.props.map(p => [...p]), uses = [{ id: 'east', t: 'exit', to: 'parish', x: 3.4, y: 22.6, label: 'Back to Harrowfen' }]; let c = 0;
+    const m = maps.fen, props = m.props.map(p => [...p]), uses = [{ id: 'east', t: 'exit', to: 'parish', x: 3.4, y: 22.6, label: 'Back to Harrowfen' }, { id: 'crypt', t: 'exit', to: 'crypt11', x: 53.2, y: 17.6, label: 'The Drowned Halls' }]; let c = 0; props.push(['stairs', 53.2, 17.6, .5]);
     for (const p of props) if (p[0] === 'chest') { p[4] = 'chest' + c; uses.push({ id: 'chest' + c++, t: 'chest', x: p[1], y: p[2], label: 'Chest' }); }
-    const z = new Geo(id, m.W, m.H, m.g, props, uses); z.name = 'The Sunken Fen'; z.start = [5.6, 22.6]; z.from = { parish: [5.6, 22.6] }; z.light = .9; return z;
+    const z = new Geo(id, m.W, m.H, m.g, props, uses); z.name = 'The Sunken Fen'; z.start = [5.6, 22.6]; z.at = { boss: [51, 21], crypt: [53.2, 17.6] }; z.from = { parish: [5.6, 22.6], crypt11: [52.6, 19] }; return z;
   }
   const depth = +id.slice(5), R = rng(seed * 7919 + depth * 104729), W = 60, HH = 60, g = Array.from({ length: HH }, () => Array(W).fill('0')), rooms = [];
-  const boss = depth === 3 || (depth > 3 && depth % 5 === 0), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
+  const boss = depth % 5 === 0, top = depth === 1 || depth === 6 || depth === 11, last5 = boss && depth < 15, home = depth > 10 ? 'fen' : depth > 5 ? 'priory' : 'parish', ri = (a, b) => a + Math.floor(R() * (b - a + 1));
   for (let t = 0; t < 900 && rooms.length < (boss ? 9 : 14); t++) { const last = boss && !rooms.length, w = last ? 15 : ri(6, 11), h = last ? 15 : ri(6, 11), x = ri(2, W - w - 3), y = ri(2, HH - h - 3); if (rooms.some(r => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2)) continue; rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) }); }
   const dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < HH - 1) g[y][x] = '5'; };
   for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) dig(x, y);
@@ -92,10 +98,10 @@ export function buildZone(id, maps, seed = 1) {
   for (let t = 0, n = 0; t < 900 && n < 7 + Math.min(9, depth * 2); t++) { const x = ri(1, W - 2), y = ri(1, HH - 2); if (at(x, y) === '0' || inRoom(x, y) || traps.some(q => H(q.x - x - .5, q.y - y - .5) < 3) || !safe(x + .5, y + .5)) continue; traps.push({ k: 'spikes', x: x + .5, y: y + .5, r: .75, per: 3.2, ph: R() * 3.2 }); n++; }
   for (const r of rooms) { if (r === start || (boss && r === goal) || R() < .45) continue; const k = depth > 1 && R() < .5 ? 'vent' : 'jet'; for (let i = 0, n = ri(2, 4); i < n; i++) { const x = r.x + 1.3 + R() * (r.w - 2.6), y = r.y + 1.3 + R() * (r.h - 2.6); if (safe(x, y) && !traps.some(q => H(q.x - x, q.y - y) < 2)) traps.push({ k, x, y, r: k === 'jet' ? .95 : 1.35, per: k === 'jet' ? 4.2 : 6, ph: i * 1.1 }); } }
   /* stairs keep their distance from corridors by standing in the room's middle */
-  props.push(['stairs', start.cx + .5, start.cy + .5, .5]); uses.push({ id: 'up', t: 'exit', to: depth === 1 ? 'parish' : 'crypt' + (depth - 1), x: start.cx + .5, y: start.cy + .5, label: depth === 1 ? 'Up to the burial yard' : 'Up' });
-  uses.push({ id: 'down', t: 'exit', to: 'crypt' + (depth + 1), x: goal.cx + .5, y: goal.cy + .5, label: 'Down to floor ' + (depth + 1), boss }); props.push(['stairs', goal.cx + .5, goal.cy + .5, boss ? 0 : .5, boss ? 'down' : undefined]);
+  props.push(['stairs', start.cx + .5, start.cy + .5, .5]); uses.push({ id: 'up', t: 'exit', to: top ? home : 'crypt' + (depth - 1), x: start.cx + .5, y: start.cy + .5, label: top ? 'Up to the open air' : 'Up to floor ' + (depth - 1) });
+  uses.push({ id: 'down', t: 'exit', to: last5 ? home : 'crypt' + (depth + 1), x: goal.cx + .5, y: goal.cy + .5, label: last5 ? 'A stair back to the open air' : 'Down to floor ' + (depth + 1), boss, out: last5 }); props.push(['stairs', goal.cx + .5, goal.cy + .5, boss ? 0 : .5, boss ? 'down' : undefined]);
   /* furniture may never seal a room: if anything is out of reach, clear the furniture */
   const first = new Geo(id, W, HH, rows, props, uses), sx = start.cx + .5, sy = start.cy + 1.7, shut = uses.some(u => { const e = first.path(sx, sy, u.x, u.y).at(-1) || [sx, sy]; return H(e[0] - u.x, e[1] - u.y) > 1.7; });
   const kept = shut ? props.filter(p => !['pillar', 'coffin', 'barrel'].includes(p[0])) : props;
-  const z = shut ? new Geo(id, W, HH, rows, kept, uses) : first; z.name = depth <= 3 ? ['', 'The Upper Crypt', 'The Ossuary', "The Prioress's Hall"][depth] : 'The Deep Tithe'; z.depth = depth; z.seed = seed; z.boss = boss; z.rooms = rooms; z.seals = seals.length; z.traps = traps; z.goal = goal; z.room0 = start; z.start = [start.cx + .5, start.cy + 1.7]; z.from = {}; z.back = [goal.cx + .5, goal.cy + 1.9]; z.light = .62; return z;
+  const z = shut ? new Geo(id, W, HH, rows, kept, uses) : first; z.name = ['The Tithe Crypt', 'The Candle Vaults', 'The Drowned Halls'][(depth - 1) / 5 | 0] || 'The Deep Tithe'; z.chapter = Math.min(3, (depth - 1) / 5 | 0); z.depth = depth; z.seed = seed; z.boss = boss; z.rooms = rooms; z.seals = seals.length; z.traps = traps; z.goal = goal; z.room0 = start; z.start = [start.cx + .5, start.cy + 1.7]; z.from = {}; z.back = [goal.cx + .5, goal.cy + 1.9]; return z;
 }
