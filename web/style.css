@@ -1,7 +1,7 @@
 /* weathered stone and black iron, tallow-coloured text, dried-blood accent */
 :root{color-scheme:dark;--ink:#d8ccb0;--gold:#c8a458;--iron:#1a1816;--dim:#a89c84}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#0c0d09;color:var(--ink);font:18px/1.2 Almendra,Georgia,serif;-webkit-user-select:none;user-select:none}
+html,body{-webkit-touch-callout:none;margin:0;height:100%;overflow:hidden;background:#0c0d09;color:var(--ink);font:18px/1.2 Almendra,Georgia,serif;-webkit-user-select:none;user-select:none}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;touch-action:manipulation}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}a{color:var(--gold)}
 .pl,.panel{background:url(art/stone.png);image-rendering:pixelated;border:3px solid #0b0a09;box-shadow:inset 0 0 0 2px #6a5a3c,inset 0 0 0 4px #171411,inset 0 0 30px #000a}
@@ -63,9 +63,66 @@ body.t .hud{visibility:hidden}body.big .hud,body.big .win,body.big #dlg>div{zoom
 .panel table{border-spacing:0 5px;font-size:17px}.panel th{text-align:left;color:var(--gold);padding-right:18px;white-space:nowrap;vertical-align:top}
 @media(max-width:1180px){#bar{gap:11px;padding:11px 10px}.po{width:58px}.po img{width:52px;height:52px}.ab{width:46px;height:46px}.ab img{width:44px;height:44px}}
 @media(max-width:1080px){#say{position:fixed;left:8px;bottom:112px;width:min(320px,64vw)}#log{height:84px;background:#0b0a0999;box-shadow:none;flex:none}}@media(max-width:1010px){#shop,#stash{right:auto;left:12px;z-index:3}}
-@media(max-width:760px){#bar{flex-wrap:wrap;gap:8px 10px;padding:9px 6px}.po{width:46px}.po img{width:40px;height:40px}#mana{display:none}.po i{height:7px;margin-top:3px}.po i.mp{height:4px;margin-top:1px}.grp{gap:5px}.ab{width:42px;height:42px}.ab img{width:40px;height:40px}#side{width:100%;padding:0 6px}#menu button{height:38px;padding:0}#menu{grid-template-columns:repeat(5,1fr)}#say{bottom:206px}#mini{width:98px;height:84px}#zoom{top:102px}#boss{top:104px;width:62vw}#zone{font-size:44px}#rite{top:160px;font-size:21px}.classes,.opts{grid-template-columns:1fr}.panel{padding:18px 16px}
-.win{left:6px!important;right:6px!important;width:auto!important;max-height:calc(100vh - 218px)}#shop,#stash{max-height:40vh}#shop.show~#bag,#stash.show~#bag{top:calc(40vh + 18px);max-height:calc(60vh - 228px)}#bag .grid,#stash .grid{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:760px) and (orientation:portrait){#bar{flex-wrap:wrap;gap:8px 10px;padding:9px 6px}.po{width:46px}.po img{width:40px;height:40px}#mana{display:none}.po i{height:7px;margin-top:3px}.po i.mp{height:4px;margin-top:1px}.grp{gap:5px}.ab{width:42px;height:42px}.ab img{width:40px;height:40px}#side{width:100%;padding:0 6px}#menu button{height:38px;padding:0}#menu{grid-template-columns:repeat(5,1fr)}#say{bottom:206px}#mini{width:98px;height:84px}#zoom{top:102px}#boss{top:104px;width:62vw}#zone{font-size:44px}#rite{top:160px;font-size:21px}.classes,.opts{grid-template-columns:1fr}.panel{padding:18px 16px}
+.win{left:6px!important;right:6px!important;width:auto!important;max-height:calc(100vh - var(--bar,206px) - 14px)}#shop,#stash{max-height:40vh}#shop.show~#bag,#stash.show~#bag{top:calc(40vh + 18px);max-height:calc(60vh - 228px)}#bag .grid,#stash .grid{grid-template-columns:repeat(5,1fr)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* computer: the record and the loot in a column, the world to its right */
+#col,#toast,.tonly{display:none}
+body.side canvas.w{left:var(--side);width:calc(100% - var(--side))}
+body.side #col{display:flex;position:fixed;left:0;top:0;bottom:0;width:var(--side);zoom:1;flex-direction:column;gap:14px;padding:14px 13px}
+body.side #say{position:static;flex:1;min-height:0;width:auto;max-width:none}
+body.side #log{flex:1;height:auto;min-height:0;font-size:17px;line-height:1.22;background:#0b0a09e0;box-shadow:0 0 0 1px #000,0 0 0 2px #4c4230}
+body.side.big #log{font-size:20px}body.side #chat{min-height:34px}
+#loot{flex:none;height:26%;min-height:132px;display:flex;flex-direction:column;padding:5px 10px 7px;background:#0b0a09e0;box-shadow:0 0 0 1px #000,0 0 0 2px #4c4230}
+#loot h3{margin:0 0 3px;font:24px/1 Jacquard,serif;color:var(--gold)}#loot ul{flex:1;overflow-y:auto;margin:0;padding:0;list-style:none;font-size:16px;line-height:1.25;scrollbar-width:thin;scrollbar-color:#5a4c34 #100e0c}.q1{color:var(--ink)}
+body.side #bar{left:var(--side);flex-wrap:wrap}
+body.side #quest{left:calc(var(--side) + 14px)}
+body.side #zone{left:var(--side);width:calc(100% - var(--side))}
+body.side #rite,body.side #boss{left:calc(50% + var(--side) / 2)}
+body.side #boss{width:min(400px,32vw)}
+body.side #hero,body.side #journal{left:calc(var(--side) + 12px)}
+@media(max-width:1500px){body.side .po{width:58px}body.side .po img{width:52px;height:52px}body.side .ab{width:46px;height:46px}body.side .ab img{width:44px;height:44px}body.side #bar{gap:10px;padding:10px 8px}body.side #menu button{padding:0 8px}}
+@media(max-width:1300px){body.side #shop,body.side #stash{right:auto;left:calc(var(--side) + 12px);z-index:3}}
+
+/* phones and tablets: pinch zooms, the record waits behind its button, one line of it shows for a moment */
+body.touch #zoom,body.touch .ab>b{display:none}
+body.touch #menu{grid-template-columns:repeat(4,1fr)}body.touch #menu button{height:38px;min-width:58px;padding:0 6px}body.touch #menu .tonly{display:block}
+#menu button[aria-pressed=true]{color:var(--gold);box-shadow:0 0 0 1px #000,0 0 0 2px var(--gold)}
+body.touch #say{display:none;position:fixed;left:6px;top:6px;bottom:auto;width:min(380px,calc(100vw - 120px));z-index:7}
+body.touch.logopen #say{display:flex}
+body.touch #log{visibility:visible;height:min(200px,42vh);background:#0b0a09f0;box-shadow:0 0 0 1px #000,0 0 0 2px #4c4230}
+body.touch #chat{min-height:40px}
+body.touch #toast{display:block;position:fixed;left:8px;bottom:calc(var(--bar,90px) + 4px);max-width:min(440px,62vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;padding:2px 8px;background:#0b0a09c0;opacity:0;transition:opacity .4s;pointer-events:none}
+body.touch #toast.show{opacity:1}
+@media(max-width:760px) and (orientation:portrait){body.touch #menu{grid-template-columns:repeat(7,1fr);gap:4px}body.touch #menu button{min-width:0;padding:0;font-size:13px}}
+
+/* a phone or tablet on its side: one low row of heroes and abilities, the menu under the small map */
+@media(orientation:landscape){
+body.touch #bar{background:none;border:0;box-shadow:none;padding:2px 6px 8px;gap:12px;flex-wrap:nowrap;pointer-events:none}
+body.touch #bar button{pointer-events:auto}
+body.touch #side{display:contents}body.touch #pearls,body.touch #mana{display:none}
+body.touch #xp{position:fixed;left:0;right:0;bottom:0;height:4px}
+body.touch #menu{position:fixed;right:12px;top:126px;grid-template-columns:repeat(2,63px);gap:6px}
+body.touch #menu button{height:42px;min-width:0;padding:0;pointer-events:auto;opacity:.9}
+}
+/* little height: everything smaller, and windows take all of it */
+@media(orientation:landscape) and (max-height:540px){
+body.touch .grp{gap:5px}body.touch .po{width:46px}body.touch .po img{width:40px;height:40px}body.touch .po i{height:6px;margin-top:2px}body.touch .po i.mp{height:4px;margin-top:1px}body.touch .po span{font-size:13px}
+body.touch .ab{width:44px;height:44px}body.touch .ab img{width:42px;height:42px}body.touch .ab u{font-size:12px}
+body.touch #menu{right:6px;top:88px;grid-template-columns:repeat(2,48px);gap:5px}body.touch #menu button{height:34px;font-size:14px}
+body.touch #mini{right:6px;top:4px;width:101px;height:78px;padding:5px}
+body.touch #quest{left:8px;top:6px;max-width:32vw;font-size:14px}body.touch #quest b{font-size:16px}body.touch #buffs{font-size:13px}
+body.touch #boss{top:4px;width:min(280px,34vw);padding:4px 10px 8px;font-size:15px}body.touch #zone{font-size:40px;top:18%}body.touch #rite{top:58px;font-size:18px;width:min(460px,66vw)}
+body.touch .win{top:4px;bottom:4px;max-height:none;padding:10px 12px;z-index:6}
+body.touch #hero,body.touch #journal,body.touch #shop,body.touch #stash{left:4px;right:auto;width:min(384px,calc(52vw - 6px))}
+body.touch #bag{right:4px;left:auto;width:min(352px,calc(48vw - 6px))}
+body.touch #bag .grid,body.touch #stash .grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}body.touch .sl{width:48px;height:48px}body.touch .grid .sl{width:100%}body.touch .sl img{width:42px;height:42px}
+body.touch #bag h2{font-size:26px}body.touch #bag h3{margin:6px 0 3px}body.touch #bag .sub{margin:0 0 2px}body.touch .mats{margin-top:8px}
+body.touch .dlg{padding:6px}body.touch .dlg>div{padding:12px 16px}body.touch .dlg p{font-size:16px;line-height:1.25;margin-bottom:8px}
+body.touch #map canvas{width:auto;max-width:100%;max-height:calc(100vh - 128px);margin:auto}body.touch #map .go{margin-top:5px}
+body.touch #say{top:4px}body.touch #log{height:min(150px,38vh)}
+}
 
 .wear{position:absolute;right:2px;top:22px;width:18px;height:18px;background:#100c08e0 url(art/icon_m_iron.png) center/16px;box-shadow:0 0 0 1px #c8a040}.wear.low{box-shadow:0 0 0 2px #e07020}.wear.bad{box-shadow:0 0 0 2px #ff3018;animation:wear 1s steps(2) infinite}@keyframes wear{50%{background-color:#a01808}}
 .sl{position:relative}.dur{position:absolute;left:3px;right:3px;bottom:2px;height:4px;background:#000;display:block}.dur i{display:block;height:100%;background:#c8a040}.dur.low i{background:#e06020}.dur.bad{background:#ff3018}.sl.broken img{filter:grayscale(1) brightness(.45) sepia(1) hue-rotate(-40deg) saturate(3)}

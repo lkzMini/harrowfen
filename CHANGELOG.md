@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0
+
+**Companions**
+- Every companion belongs to one player and keeps that owner. They are dealt out evenly, change hands only when somebody enters or leaves, travel with their owner and carry their name: Osric (Ana's).
+
+**Screens**
+- On a computer the record stands in a column on the left, with a list of the loot under it, and the world is close to 4:3.
+- On a phone or tablet held sideways the bottom bar is one low row and the menu sits under the small map. The record waits behind a Log button, pinching replaces the zoom buttons, windows fit the screen and the words say tap.
+- New touch buttons for the record and chat and for the portal home. Holding a portrait chooses whom a cleric heals.
+
+**Fixes**
+- A fallen hero was left lying for good when the last one standing left the zone or the server.
+- A wipe that nobody saw could strike the next person to come in.
+- After a restart an old save could leave a wax seal that would not break, and the stairs stayed shut.
+- Leaving a server and coming back lost what lay on the ground and filled opened chests again.
+- Rare loot no longer disappears from the ground after ten minutes.
+- Trees and walls of houses turn half clear when they stand in front of a sack, chest, exit, fire or person. The maps show loot on the ground.
+- Furniture can no longer close off a room on the floors.
+- Reeve Halden points to the west road once you hold the abbot's key.
+- "You wake in Harrowfen" is told only to those who fell, not to players elsewhere.
+- The server test runs on Windows.
+
 ## 0.7.0
 
 **The road**

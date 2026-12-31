@@ -19,6 +19,7 @@ jobs:
       - run: pip install playwright && playwright install --with-deps chromium
       - run: python3 tests/browser.py
       - run: python3 tests/friends.py
+      - run: python3 tests/touch.py
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: screenshots, path: shots }

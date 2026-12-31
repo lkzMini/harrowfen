@@ -66,7 +66,7 @@ Settings go on the command line or in a `server.json` beside the program:
 | `password` | Needed to enter |
 | `port`, `slots` | 7777 and 4 unless changed |
 | `difficulty` | `normal` or `grim`, chosen when the world is created |
-| `companions` | Fills the empty classes with companions played by the game |
+| `companions` | Fills the empty classes with companions played by the game. Each belongs to one player and follows that player |
 | `data` | Folder of the world, `world` unless changed |
 
 Type `help` while it runs to list, message or remove players. Heroes stay on the server and belong to the browser that made them.
@@ -87,6 +87,7 @@ From source, with Node 18 or newer: `npm start`. With Docker:
 | C, K, B, J, M | Hero sheet, talents, bags, journal, map |
 | Wheel, + and - | Zoom |
 | Enter, H, Esc | Chat, open a portal home, menu |
+| Touch | Tap to walk and use, pinch to zoom, hold a portrait to choose whom a cleric heals; Log and Home have buttons |
 
 ## Layout
 
@@ -103,7 +104,7 @@ From source, with Node 18 or newer: `npm start`. With Docker:
 
     npm test
     pip install playwright && playwright install chromium
-    python3 tests/browser.py && python3 tests/friends.py
+    python3 tests/browser.py && python3 tests/friends.py && python3 tests/touch.py
 
 ## Fonts
 

@@ -1,5 +1,5 @@
 /* Everything the rules are made of. No code here touches the page, so the dedicated server uses this file too. */
-export const VERSION = '0.7.0', MAX_LEVEL = 20, PARTY = 4;
+export const VERSION = '0.8.0', MAX_LEVEL = 20, PARTY = 4;
 
 export const ATTR = { mi: 'Might', wi: 'Wits', vi: 'Vigour', sp: 'Spirit', lu: 'Luck' };
 export const ATTR_INFO = { mi: 'Paladins hit harder', wi: 'Sorcerers, clerics and necromancers hit harder', vi: '7 health each', sp: '5 mana each, and it returns faster', lu: 'Critical chance' };
